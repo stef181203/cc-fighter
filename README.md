@@ -13,7 +13,7 @@
 
 ## Overview
 
-CC Fighter is a best-of-three versus fighting game with single-player matches against a CPU opponent, a training mode, and local two-player matches on a single keyboard. Characters are rendered every frame from a skeletal rig, so animations interpolate smoothly instead of relying on sprite sheets. All sound effects and music are synthesized at runtime.
+CC Fighter is a best-of-three versus fighting game with single-player matches against a CPU opponent, a training mode, and local two-player matches on a single keyboard. Characters are drawn every frame from a skeletal rig as 1990s-arcade-style karate fighters: one continuous, outlined and shaded body in a cloth gi whose jacket hem and belt swing as they move. Animations interpolate smoothly instead of relying on sprite sheets. All sound effects and music are synthesized at runtime.
 
 ## Getting started
 

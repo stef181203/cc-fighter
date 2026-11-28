@@ -29,12 +29,13 @@ defineCharacter({
     hair: { style: 'short', color: '#2e2018' },
     beard: { style: 'short', color: '#4a3628' },
     build: 'athleticM',
-    // blue flannel shirt (stripes read as plaid), jeans
-    top: { style: 'sweater', color: '#2f6fd0', trim: '#1b3f80', stripes: [0.4, 0.55, 0.7, 0.85] },
-    legs: { pants: '#2a3346', style: 'fitted', feet: 'shoes', feetColor: '#e8ecf0' },
+    // blue long-sleeved gi, navy lapels, brown belt
+    gi: { color: '#2f72d6', trim: '#142f68', sleeves: 'long' },
+    belt: { color: '#5a3820' },
   },
+  // mirror-match palette: light grey gi with blue trim and belt
   altLooks: [
-    { top: { color: '#c9ccd0', trim: '#2f6fd0' }, legs: { pants: '#3a3f4a', feetColor: '#2f6fd0' } },
+    { gi: { color: '#d4d8de', trim: '#2f72d6' }, belt: { color: '#2f72d6' } },
   ],
 
   // tall, upright Muay Thai stance with a long lead hand

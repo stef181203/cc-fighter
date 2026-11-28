@@ -46,27 +46,43 @@ recovery, reach }`). Shipped fighters each have their own move set and animation
 only the password's hash is stored). The password unlocks only the selected fighter, only until the select screen is left.
 
 ## Look (appearance)
+Every fighter is drawn as an arcade karate fighter in a gi. The look is pure data; a new fighter needs no engine changes.
+
 | key | values |
 |---|---|
 | `skin`, `eyes` | hex colors |
-| `hair` | `{ style, color }`, styles: `none bald topknot short ponytail long bun spiky mohawk afro` |
+| `hair` | `{ style, color }`, styles: `none bald topknot short ponytail long bun spiky mohawk afro` (drawn only without a sculpted/painted head; the color also tints the sculpted head) |
 | `beard` | `null` or `{ style: 'full' \| 'short' \| 'goatee', color }` |
 | `headband` | `null` or `{ color, tails: true }` |
-| `top` | `{ style: 'tank' \| 'crop' \| 'vest' \| 'gi' \| 'tee' \| 'sweater' \| 'hoodie' \| 'shirtless', color, trim, stripes: [t, ...] }` |
-| `arms` | `{ r: [upper, fore, fist], wraps: color, gauntlet: color, sleeve: 'short' \| 'long' }` |
-| `legs` | `{ r: [thigh, knee, shin, ankle], pants, style: 'fitted' \| 'baggy', feet: 'wraps' \| 'boots' \| 'shoes' \| 'bare', feetColor }` |
-| `torso` | `{ r: [hip, chest] }` (thickness) |
-| `belt`, `sash`, `shoulderPad`, `necklace` | optional accents |
+| `build` | anatomy preset: `leanM`, `athleticM`, `stockyM`, `heavyM`, `bigM`, `athleticF` (see "Body & proportions") |
+| `gi` | `{ color, pants, trim, sleeves, length }`: `color` is the jacket (use the team color as the basis), `pants` the trousers (default: `color`), `trim` the lapels, cuffs and jacket edge, `sleeves` one of `'long'`, `'mid'` (to mid-forearm, default), `'short'`, `'none'` (torn off), `length` scales the jacket skirt (default 1) |
+| `belt` | `{ color, tails: true }` (a hex string also works): the knotted belt with two hanging ends |
+| `wraps` | `null` or a color: tape on the fists and wrists |
 | `face` | photo face, see below |
 
-New hair/beard/outfit styles: add a function to `HAIR`, `BEARD` or `Body.torso` in `js/game/body.js`.
+`altLooks` override any of these for the mirror-match palette, e.g.
+`altLooks: [{ gi: { color: '#ece4d2', trim: '#d22f27' }, belt: { color: '#c8261f' } }]`. Make the second palette clearly
+different in value (a light gi against a dark one), not just a shade off. Fighters on the same team (Dare and Costa,
+INDIGO) are told apart by shade, trim, belt and sleeves.
+
+## How bodies are drawn
+`js/game/body.js` draws the solved skeleton as a few smooth-skinned layers, back to front: far arm, far sleeve, far leg,
+far trouser leg, near leg, near trouser leg, neck, jacket (torso, shoulders and skirt), belt, belt tails, head, near arm,
+near sleeve. Each layer is one continuous distance field (its limbs merged with a smooth minimum, see "Skinned layers"
+in `js/engine/raster.js`), so elbows, knees and shoulders flow into each other without seams. The cloth layers sit over
+the anatomy: wider than the limb inside, sagging toward the ground, and the jacket hem and belt tails swing on
+secondary-motion chains. Outlines are drawn once for the whole figure: the outer silhouette, plus interior lines only
+where a part overlaps another one (and not where it is attached, e.g. a shoulder into the jacket). Shading uses one light
+from the upper front and 4-5 tones per material; folds, lapels and creases are painted onto the finished layers.
+The gi cut (how far cloth stands off the body, belt height, skirt length) is set by `GI` in `body.js`.
 
 ## Body & proportions
 - `rig.k` is the overall scale (Sheva and Dule 1.18, Bato Bole 1.24); height also comes from `torso`, `thigh` and `shin`. `rig.headR` sets the head-to-neck spacing.
   Limb lengths (`upper fore thigh shin`) set the reach: Sheva has long limbs, Bato Bole short ones.
 - `look.build` picks the anatomy: `leanM`, `athleticF`, `athleticM`, `stockyM`, `heavyM` or `bigM` (see `BUILDS` in `js/game/body.js`).
-  Each build defines front/back muscle profiles for torso, upper arm, forearm, thigh and shin; add new builds there.
-- `top.style` also supports `crop` (shows the abs).
+  Builds scale one heroic base (`HERO`: broad chest, thick neck, heavy forearms, big fists and feet) with front/back
+  muscle profiles for torso, upper arm, forearm, thigh and shin; `bigM` adds a belly. Add new builds there.
+- Hitboxes are defined against the skeleton's joints, so the body can be drawn heavier without changing gameplay.
 
 ## Sculpted head (recommended)
 Add `head3d` to the character: a 3D head sculpt that is ray-marched into pixel art (`js/game/head3d.js`).

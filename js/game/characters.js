@@ -104,7 +104,7 @@ function defineCharacter(src) {
   // appearance: the base look plus alternate palettes (used for mirror matches)
   def.look = deepMerge(LOOK_DEFAULTS, src.look || {});
   def.looks = [def.look, ...(src.altLooks || []).map(a => deepMerge(def.look, a))];
-  if (def.looks.length < 2) def.looks.push(deepMerge(def.look, { top: { color: shade(def.look.top.color, 0.25) } }));
+  if (def.looks.length < 2) def.looks.push(deepMerge(def.look, { gi: { color: shade(def.look.gi.color, 0.45), pants: def.look.gi.pants && shade(def.look.gi.pants, 0.45) } }));
   // stances
   def.stance = poseMerge(BASE_POSE, src.stance || {});
   def.crouchStance = poseMerge(def.stance, src.crouch || { hip: [1, -25], lean: 20, head: -16 });

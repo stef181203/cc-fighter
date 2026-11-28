@@ -616,7 +616,7 @@ class Fighter {
 
   gainMeter(n) { this.meter = Math.min(100, this.meter + n); }
 
-  // ---- secondary motion (hair, sash, headband) ---------------------------------------------------------------
+  // ---- secondary motion (hair, headband, belt tails, jacket hem) ---------------------------------------------------------------
   updateChains(reset) {
     const J = this.J;
     const hp = (a, b) => headPoint(J, a * J.R, b * J.R);

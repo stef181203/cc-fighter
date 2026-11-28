@@ -30,12 +30,13 @@ defineCharacter({
     hair: { style: 'bald', color: '#9c5530' },
     beard: { style: 'full', color: '#9c5530' },
     build: 'heavyM',
-    top: { style: 'tee', color: '#ff8a2a', trim: '#c45a10' },
-    legs: { pants: '#2b2f36', style: 'baggy', feet: 'shoes', feetColor: '#f0e6d2' },
-    belt: '#2a1d16',
+    // orange short-sleeved gi, dark brown trim and belt
+    gi: { color: '#f27c1c', trim: '#5a2c12', sleeves: 'short' },
+    belt: { color: '#3c2416' },
   },
+  // mirror-match palette: dark brown gi with orange trim and belt
   altLooks: [
-    { top: { color: '#f07a6a', trim: '#a8402e' }, legs: { pants: '#3a3a30', feetColor: '#ff8a2a' } },
+    { gi: { color: '#463026', trim: '#ff8a1e' }, belt: { color: '#ff8a1e' } },
   ],
 
   // wide, low sumo-like stance with open hands
