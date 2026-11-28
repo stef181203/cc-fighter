@@ -102,8 +102,8 @@ function solvePose(rig, p) {
   J.chest = [hip[0] + tdx * (torso - 7 * k), hip[1] + tdy * (torso - 7 * k)];
   J.pelvis = [hip[0] + tdx * 3 * k, hip[1] + tdy * 3 * k];
   const shBase = [J.neck[0] - tdx * 3 * k, J.neck[1] - tdy * 3 * k];
-  J.shN = [shBase[0] - pfx * 2.5 * k, shBase[1] - pfy * 2.5 * k];
-  J.shF = [shBase[0] + pfx * 2.5 * k, shBase[1] + pfy * 2.5 * k];
+  J.shN = [shBase[0] - pfx * 2.2 * k, shBase[1] - pfy * 2.2 * k];
+  J.shF = [shBase[0] + pfx * 3.5 * k, shBase[1] + pfy * 3.5 * k];
   const ha = (p.lean + p.head) * DEG;
   const hdx = Math.sin(ha), hdy = -Math.cos(ha);
   const hr = rig.headR * k;
@@ -118,8 +118,8 @@ function solvePose(rig, p) {
   J.elF = [r[0], r[1]]; J.haF = [r[2], r[3]];
   // legs
   const th = rig.thigh * k, sh = rig.shin * k;
-  J.hipN = [hip[0] - 2 * k, hip[1]];
-  J.hipF = [hip[0] + 2 * k, hip[1]];
+  J.hipN = [hip[0] - 2.6 * k, hip[1]];
+  J.hipF = [hip[0] + 2.6 * k, hip[1]];
   r = ik2(J.hipN[0], J.hipN[1], p.fN[0] * k, p.fN[1] * k, th, sh, p.kN);
   J.knN = [r[0], r[1]]; J.anN = [r[2], r[3]];
   r = ik2(J.hipF[0], J.hipF[1], p.fF[0] * k, p.fF[1] * k, th, sh, p.kF);
@@ -144,6 +144,8 @@ function solvePose(rig, p) {
     }
   }
   J.pose = p;
+  J.k = k;
+  J.R = rig.headR * k;
   return J;
 }
 

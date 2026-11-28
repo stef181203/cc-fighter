@@ -1,0 +1,22 @@
+# macOS
+.DS_Store
+._*
+
+# Editors
+.vscode/
+.idea/
+*.swp
+*~
+
+# Node (tools/)
+node_modules/
+npm-debug.log*
+
+# Logs and local output
+*.log
+shots/
+out/
+
+# Local env / secrets
+.env
+.env.*

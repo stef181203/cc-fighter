@@ -49,8 +49,8 @@ function mixHex(a, b, t) {
   const A = hexToRgb(a), B = hexToRgb(b);
   return rgbToHex(lerp(A[0], B[0], t), lerp(A[1], B[1], t), lerp(A[2], B[2], t));
 }
-const SHADOW_TINT = '#1a1033';
-const LIGHT_TINT = '#fff6dc';
+const SHADOW_TINT = '#06170f';   // shadows lean deep green-blue
+const LIGHT_TINT = '#f6ffe9';    // lights lean pale mint
 function shade(hex, amt) {
   return amt < 0 ? mixHex(hex, SHADOW_TINT, -amt) : mixHex(hex, LIGHT_TINT, amt);
 }
@@ -65,6 +65,7 @@ function makeRamp(hex, outlineAmt = 0.74) {
     hi: packHex(shade(hex, 0.32)),
     mid: packHex(hex),
     lo: packHex(shade(hex, -0.34)),
+    lo2: packHex(shade(hex, -0.56)),
     out: packHex(shade(hex, -outlineAmt)),
   };
 }
@@ -74,6 +75,22 @@ function rgba(hex, a) {
   const [r, g, b] = hexToRgb(hex);
   return `rgba(${r},${g},${b},${a})`;
 }
+
+// UI theme: dark greens with white, black and blue accents
+const THEME = {
+  ink: '#03100a', bg0: '#051510', bg1: '#0a2219', panel: '#0f2f22', panel2: '#164331', line: '#2f8a5e',
+  mint: '#8ff0a8', jade: '#3fbf7f', emerald: '#1f8a5a', lime: '#c4f26a',
+  white: '#effff3', mist: '#a7cbb6', dim: '#5f8a74',
+  blue: '#5cc8ff', blueDeep: '#2a6fd6', red: '#ff5a4a', gold: '#ffd75e',
+};
+const GRAD = {
+  title: ['#ffffff', '#e4ffe9', '#b4f5c4', '#7ee39a', '#45c477', '#23965a', '#146b40'],
+  green: ['#f4fff6', '#d2ffdc', '#a6f2b9', '#79e096', '#4cc477', '#2e9e5c', '#1c7444'],
+  white: ['#ffffff', '#ffffff', '#eefcf2', '#dff5e6', '#cbe8d6', '#b2d6c1', '#94bfa7'],
+  blue: ['#ffffff', '#e2f6ff', '#b5e6ff', '#84d2ff', '#55b6f5', '#3690e0', '#2468c0'],
+  red: ['#fff0e8', '#ffc4b0', '#ff9a80', '#ff6a55', '#f04a3c', '#c8303a', '#901c2c'],
+  lime: ['#fbffe8', '#efffc0', '#dcfb94', '#c4f26a', '#a2dc46', '#7cba2e', '#58901e'],
+};
 
 // Seeded RNG for deterministic stage generation
 function seeded(seed) {
@@ -124,11 +141,11 @@ function pxCircle(ctx, cx, cy, r, filled) {
 
 // Persistent settings
 const Settings = {
-  data: { difficulty: 1, music: 0.55, sfx: 0.8, time: 99 },
+  data: { difficulty: 1, music: 0.55, sfx: 0.8, time: 99, stage: 'random', portraits: 'photo' },
   load() {
     try {
       const s = JSON.parse(localStorage.getItem('ccfighter.settings') || 'null');
-      if (s) Object.assign(this.data, s);
+      if (s) { Object.assign(this.data, s); delete this.data.unlocked; }
     } catch (e) { /* storage unavailable */ }
   },
   save() {
