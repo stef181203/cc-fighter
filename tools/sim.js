@@ -1,15 +1,15 @@
 // Headless simulation: runs CPU vs CPU matches (logic + rendering into stub canvases)
-// Usage: node tools/sim.js [matches] [level]
+// Usage: node tools/sim.js [matches] [level] [id,id,...]
 const vm = require('vm');
 const ctx = require('./load.js');
-const N = +(process.argv[2] || 6), LEVEL = +(process.argv[3] || 2);
+const N = +(process.argv[2] || 6), LEVEL = +(process.argv[3] || 2), IDS = process.argv[4] ? process.argv[4].split(',') : null;
 const out = vm.runInContext(`
-(function(N, LEVEL){
+(function(N, LEVEL, IDS){
   const stats = { matches: 0, rounds: 0, frames: 0, hits: 0, blocks: 0, ults: 0, cines: 0, throws: 0, techs: 0, projs: 0, kd: 0, timeouts: 0, wins: {}, moveUse: {}, maxCombo: 0, states: {} };
   const render = makeCanvas(480, 270).getContext('2d');
-  const ids = ['kira', 'torvald'];
+  const ids = IDS || CHAR_LIST;
   for (let i = 0; i < N; i++) {
-    const a = ids[i % 2], b = ids[(i >> 1) % 2];
+    const a = ids[i % ids.length], b = ids[Math.floor(i / ids.length) % ids.length];
     const c1 = new Controller(null, null), c2 = new Controller(null, null);
     const m = new Match({ p1: CHARS[a], p2: CHARS[b], p1Pal: 0, p2Pal: a === b ? 1 : 0, mode: 'cpu', stage: i % 2 ? 'harbor' : 'temple', ctrl1: c1, ctrl2: c2 });
     m.ai[0] = new AI(m.p[0], m, LEVEL); m.ai[1] = new AI(m.p[1], m, LEVEL);
@@ -45,5 +45,5 @@ const out = vm.runInContext(`
   }
   stats.avgRoundSec = (stats.frames / stats.rounds / 60).toFixed(1);
   return JSON.stringify(stats, null, 1);
-})(${N}, ${LEVEL})`, ctx);
+})(${N}, ${LEVEL}, ${JSON.stringify(IDS)})`, ctx);
 console.log(out);

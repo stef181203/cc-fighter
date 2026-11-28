@@ -59,6 +59,9 @@ class Effects {
     this.debris(x, 0, 16);
     this.dust(x - 30, 0, 1.6); this.dust(x + 30, 0, 1.6);
   }
+  shield(x, y, facing) {
+    this.list.push({ type: 'shield', x, y, t: 0, life: 12, facing });
+  }
   text(x, y, str, color, life = 50, scale = 1) {
     this.list.push({ type: 'text', x, y, str, color, t: 0, life, scale });
   }
@@ -113,10 +116,19 @@ class Effects {
           if (u < 0.5) pxCircle(ctx, x, y, r - 1, false);
         }
         ctx.globalAlpha = 1;
+      } else if (e.type === 'shield') {
+        ctx.globalAlpha = 1 - u;
+        for (let i = -6; i <= 6; i++) {
+          const a = i / 6 * 1.2;
+          const r = 22 + u * 10;
+          ctx.fillStyle = i % 2 ? '#5cc8ff' : '#e8fbff';
+          ctx.fillRect(Math.round(x + Math.cos(a) * r * e.facing * 0.45), Math.round(y + Math.sin(a) * r), 2, 2);
+        }
+        ctx.globalAlpha = 1;
       } else if (e.type === 'text') {
         const rise = Ease.outCubic(Math.min(1, e.t / 12)) * 10;
         if (e.t > e.life - 10 && (e.t % 2)) continue;
-        Font.draw(ctx, e.str, x, y - rise, { color: e.color, scale: e.scale, align: 'center', outline: '#1a1033' });
+        Font.draw(ctx, e.str, x, y - rise, { color: e.color, scale: e.scale, align: 'center', outline: THEME.ink });
       }
     }
   }
@@ -164,15 +176,34 @@ class Projectile {
     this.facing = owner.facing;
     this.t = 0; this.dead = false; this.dying = 0;
     this.w = spec.w; this.h = spec.h;
+    this.hitsDone = 0; this.cool = 0;
+  }
+  // multi-hit projectiles (spec.hits > 1) keep going after a hit
+  multiHit() {
+    if (!this.spec.hits || this.spec.hits <= 1) return false;
+    this.hitsDone++;
+    this.cool = this.spec.interval || 6;
+    return this.hitsDone < this.spec.hits;
   }
   box() {
     const hw = this.w / 2, hh = this.h / 2;
+    if (this.cool > 0) return { x0: 0, x1: -1, y0: 0, y1: -1 };
     return { x0: this.x - hw, x1: this.x + hw, y0: this.y - hh, y1: this.y + hh };
   }
   update(fx) {
     this.t++;
+    if (this.cool > 0) this.cool--;
     if (this.dying) { this.dying--; if (this.dying <= 0) this.dead = true; return; }
     this.x += this.vx;
+    this.travel = (this.travel || 0) + Math.abs(this.vx);
+    if (this.spec.range && this.travel > this.spec.range) { this.dying = 8; return; }
+    const elem = { void: 'void', crescent: 'water', leaf: 'wind', sun: 'sun', star: 'stars', moon: 'moon' }[this.spec.kind];
+    if (elem && this.t % 2 === 0) elementParticles(fx, elem, this.x - this.facing * 6, this.y, this.spec.super ? 3 : 1, this.w * 0.3);
+    if (this.spec.kind === 'flame' && this.t % 2 === 0) {
+      const r = this.w * 0.35;
+      for (let i = 0; i < (this.spec.super ? 3 : 1); i++) fx.parts.push({ x: this.x - this.facing * rand(0, r), y: this.y + rand(-r, r), vx: -this.facing * rand(0.3, 1.5), vy: -rand(0.4, 1.6),
+        g: -0.03, drag: 0.94, life: randi(10, 22), max: 22, color: pick([this.spec.color, '#ffffff', shade(this.spec.color, -0.3), shade(this.spec.color, 0.4)]), size: randi(1, 3) });
+    }
     if (this.spec.kind === 'quake') {
       if (this.t % 4 === 0) fx.debris(this.x, 0, 2, '#9a8468');
       if (this.t % 3 === 0) fx.dust(this.x - this.facing * 6, 0, 0.5);
@@ -194,8 +225,86 @@ class Projectile {
     if (this.dying) {
       ctx.globalAlpha = this.dying / 8;
     }
-    if (this.spec.kind === 'crescent') {
-      // swirling crescent blade of wind
+    const K = this.spec.kind;
+    if (K === 'void') {
+      // dark orb with a violet rim; the super one is a black hole with a spinning accretion disc
+      const R = this.w * 0.5, base = ctx.globalAlpha;
+      if (this.spec.super) {
+        for (let i = 0; i < 40; i++) {
+          const a = i / 40 * Math.PI * 2 + this.t * 0.18, rr = R * (1.25 + 0.15 * Math.sin(i * 1.7 + this.t * 0.3));
+          ctx.fillStyle = i % 3 ? c : '#e6d0ff';
+          ctx.fillRect(Math.round(x + Math.cos(a) * rr), Math.round(y + Math.sin(a) * rr * 0.35), 2, 2);
+        }
+      }
+      ctx.fillStyle = shade(c, 0.3); pxCircle(ctx, x, y, R * 0.78 + 1 + Math.sin(this.t * 0.5), true);
+      ctx.fillStyle = c; pxCircle(ctx, x, y, R * 0.7, true);
+      ctx.fillStyle = '#05010a'; pxCircle(ctx, x, y, R * 0.56, true);
+      ctx.globalAlpha = base * 0.5; ctx.fillStyle = '#c9a0ff'; pxCircle(ctx, x, y, R * 0.92, false);
+      ctx.globalAlpha = base;
+    } else if (K === 'leaf') {
+      // whirling gust carrying leaves
+      for (let i = 0; i < 3; i++) {
+        ctx.fillStyle = ['#c8f7cc', '#ffffff', c][i];
+        const r = 9 - i * 2;
+        for (let a = 0; a < 18; a++) { const ang = a / 18 * Math.PI * 2 + this.t * 0.5 * (i % 2 ? -1 : 1); if (a % 3 === 0) continue; ctx.fillRect(Math.round(x + Math.cos(ang) * r), Math.round(y + Math.sin(ang) * r * 0.9), 1, 1); }
+      }
+      for (let i = 0; i < 4; i++) {
+        const ang = this.t * 0.4 + i * 1.57, lx = x + Math.cos(ang) * 7, ly = y + Math.sin(ang) * 7;
+        ctx.fillStyle = i % 2 ? '#3fbf4a' : '#9be15d'; ctx.fillRect(Math.round(lx) - 1, Math.round(ly), 3, 2); ctx.fillRect(Math.round(lx), Math.round(ly) - 1, 1, 1);
+      }
+    } else if (K === 'sun') {
+      // radiant disc with turning rays
+      const R = this.w * 0.42;
+      ctx.fillStyle = shade(c, -0.2);
+      for (let i = 0; i < 10; i++) { const a = i / 10 * Math.PI * 2 + this.t * 0.12; for (let k = R; k < R + 6 + (i % 2) * 3; k++) ctx.fillRect(Math.round(x + Math.cos(a) * k), Math.round(y + Math.sin(a) * k), 2, 2); }
+      ctx.fillStyle = c; pxCircle(ctx, x, y, R, true);
+      ctx.fillStyle = '#fff3a0'; pxCircle(ctx, x, y, R * 0.68, true);
+      ctx.fillStyle = '#ffffff'; pxCircle(ctx, x - 1, y - 1, R * 0.3, true);
+    } else if (K === 'star') {
+      // comet: a five-point star with a glittering tail
+      for (let k = 1; k < 9; k++) { ctx.globalAlpha = 1 - k / 9; ctx.fillStyle = k < 3 ? '#ffffff' : c; ctx.fillRect(Math.round(x - f * k * 4), Math.round(y + Math.sin(this.t * 0.4 + k) * 2), 3, 2); }
+      ctx.globalAlpha = 1;
+      const R = 8 + Math.sin(this.t * 0.6);
+      for (let i = 0; i < 5; i++) {
+        const a = -Math.PI / 2 + i / 5 * Math.PI * 2 + this.t * 0.15;
+        for (let k = 0; k < R; k++) { ctx.fillStyle = k < R * 0.5 ? '#ffffff' : c; ctx.fillRect(Math.round(x + Math.cos(a) * k), Math.round(y + Math.sin(a) * k), 2, 2); }
+      }
+      ctx.fillStyle = '#ffffff'; pxCircle(ctx, x, y, 3, true);
+    } else if (K === 'moon') {
+      // spinning crescent-moon blade
+      const R = this.w * 0.5, rot = this.t * 0.35 * f;
+      for (const [col, rr] of [['#7f86d8', R + 1], ['#e0e4ff', R], ['#ffffff', R - 2]]) {
+        ctx.fillStyle = col;
+        for (let i = 0; i <= 20; i++) {
+          const a = rot + (i / 20) * Math.PI * 1.1, th = 3 * Math.sin(i / 20 * Math.PI) + 1;
+          for (let k = 0; k < th; k++) ctx.fillRect(Math.round(x + Math.cos(a) * (rr - k)), Math.round(y + Math.sin(a) * (rr - k)), 1, 1);
+        }
+      }
+    } else if (K === 'bolt') {
+      // crackling lightning arrow
+      const L = this.w;
+      drawBolt(ctx, x - f * L, y + Math.sin(this.t) * 2, x + f * 4, y, this.t * 5, c, 1.5, true);
+      drawBolt(ctx, x - f * L * 0.8, y - 3, x + f * 2, y + 2, this.t * 9 + 3, '#ffffff', 1, true);
+      ctx.fillStyle = '#ffffff'; pxCircle(ctx, x + f * 3, y, 3, true);
+      ctx.fillStyle = c; ctx.globalAlpha *= 0.5; pxCircle(ctx, x + f * 3, y, 5, false);
+    } else if (this.spec.kind === 'flame') {
+      // roiling fireball: dark rim, colored body, hot white core, flickering tongues trailing back
+      const R = this.w * 0.5;
+      const layers = [[shade(c, -0.5), 1.0], [shade(c, -0.2), 0.86], [c, 0.7], [shade(c, 0.45), 0.46], ['#ffffff', 0.24]];
+      const base = ctx.globalAlpha;
+      layers.forEach(([col, s], li) => {
+        ctx.fillStyle = col; ctx.globalAlpha = base * (li === 0 ? 0.8 : 1);
+        const r = R * s * (1 + Math.sin(this.t * 0.8 + li) * 0.06);
+        pxCircle(ctx, x, y, r, true);
+        for (let k = 0; k < 4; k++) {
+          const ph = this.t * 0.5 + k * 1.7 + li;
+          const tl = R * s * (0.9 + 0.5 * Math.abs(Math.sin(ph)));
+          pxCircle(ctx, x - f * tl * 0.9, y + Math.sin(ph * 1.3) * R * 0.35 * s, r * 0.55, true);
+        }
+      });
+      ctx.globalAlpha = base;
+    } else if (this.spec.kind === 'crescent') {
+      // crashing crescent of water
       const wob = Math.sin(this.t * 0.6) * 1.5;
       for (let i = 0; i < 3; i++) {
         ctx.fillStyle = [shade(c, -0.35), c, '#ffffff'][i];
@@ -223,6 +332,8 @@ class Projectile {
       ctx.fillStyle = c;
       ctx.globalAlpha *= 0.7;
       ctx.fillRect(x - 12, y + 8, 24, 2);
+      // molten glow between the rocks
+      for (let i = 0; i < 4; i++) ctx.fillRect(Math.round(x + (i - 1.5) * 5 * f), Math.round(y + 6 - Math.abs(Math.sin(this.t * 0.5 + i)) * 8), 2, 2);
     }
     ctx.globalAlpha = 1;
   }

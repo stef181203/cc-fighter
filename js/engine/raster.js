@@ -101,3 +101,96 @@ function rasterTri(buf, x0, y0, x1, y1, x2, y2, col) {
     }
   }
 }
+
+// ---------------------------------------------------------------------------
+// Anatomical limb: a segment whose cross-section has separate FRONT and BACK
+// radius profiles along its length (biceps vs triceps, quads vs hamstrings,
+// shin vs calf, chest vs back...). prof = [[t, front, back], ...] with t in 0..1.
+// `flip` swaps which side is "front". `ramp` can be a function (t, s) -> ramp
+// to paint clothing regions (s = -1 back edge .. +1 front edge).
+// Shading uses 4 tones with a soft light from the upper front.
+// ---------------------------------------------------------------------------
+const LIMB_LX = 0.42, LIMB_LY = -0.9;
+function profAt(prof, t) {
+  if (t <= prof[0][0]) return prof[0];
+  for (let i = 1; i < prof.length; i++) {
+    const b = prof[i];
+    if (t <= b[0]) {
+      const a = prof[i - 1];
+      let u = (t - a[0]) / (b[0] - a[0] || 1);
+      u = u * u * (3 - 2 * u);
+      return [t, a[1] + (b[1] - a[1]) * u, a[2] + (b[2] - a[2]) * u];
+    }
+  }
+  return prof[prof.length - 1];
+}
+function rasterLimb(buf, ax, ay, bx, by, prof, ramp, mode, flip = 1, scale = 1) {
+  const grow = mode === 0 ? 1 : 0;
+  const dx = bx - ax, dy = by - ay;
+  const len = Math.hypot(dx, dy) || 0.001;
+  const ux = dx / len, uy = dy / len;
+  const nx = uy * flip, ny = -ux * flip;           // anterior normal
+  // lookup table of radii along the segment
+  const N = 24, F = new Float32Array(N + 1), B = new Float32Array(N + 1);
+  let maxR = 0;
+  for (let i = 0; i <= N; i++) {
+    const p = profAt(prof, i / N);
+    F[i] = p[1] * scale + grow; B[i] = p[2] * scale + grow;
+    maxR = Math.max(maxR, F[i], B[i]);
+  }
+  const ox = buf.ox, oy = buf.oy, bw = buf.w, bh = buf.h, data = buf.data;
+  const x0 = Math.max(0, Math.floor(Math.min(ax, bx) - maxR + ox - 1)), x1 = Math.min(bw - 1, Math.ceil(Math.max(ax, bx) + maxR + ox + 1));
+  const y0 = Math.max(0, Math.floor(Math.min(ay, by) - maxR + oy - 1)), y1 = Math.min(bh - 1, Math.ceil(Math.max(ay, by) + maxR + oy + 1));
+  const fnRamp = typeof ramp === 'function';
+  const ov = buf.override;
+  const ldN = nx * LIMB_LX + ny * LIMB_LY, ldU = ux * LIMB_LX + uy * LIMB_LY;
+  for (let j = y0; j <= y1; j++) {
+    const py = j - oy + 0.5 - ay;
+    const row = j * bw;
+    for (let i = x0; i <= x1; i++) {
+      const px = i - ox + 0.5 - ax;
+      const along = px * ux + py * uy;
+      let t = along / len;
+      const tc = t < 0 ? 0 : t > 1 ? 1 : t;
+      const e = (t - tc) * len;
+      const d = px * nx + py * ny;
+      const k = tc * N, k0 = k | 0, kf = k - k0, k1 = k0 < N ? k0 + 1 : N;
+      const r = d >= 0 ? F[k0] + (F[k1] - F[k0]) * kf : B[k0] + (B[k1] - B[k0]) * kf;
+      if (r <= 0 || d * d + e * e > r * r) continue;
+      const rp = fnRamp ? ramp(tc, d / r) : ramp;
+      if (!rp) continue;
+      if (mode === 0) { data[row + i] = (ov && ov.out) || rp.out; continue; }
+      const R = ov || rp;
+      const s = d / r, c = e / r;
+      const lv = s * ldN + c * ldU * 0.8 - (1 - Math.abs(s)) * 0.05;
+      data[row + i] = lv > 0.42 ? R.hi : lv > -0.18 ? R.mid : lv > -0.62 ? R.lo : (R.lo2 || R.lo);
+    }
+  }
+}
+// Outline-then-fill group of mixed primitives:
+// { cap: [ax, ay, bx, by, ra, rb], ramp } or { limb: [ax, ay, bx, by], prof, ramp, flip, scale }
+function rasterShapes(buf, shapes) {
+  for (const sh of shapes) if (sh) drawShape(buf, sh, 0);
+  for (const sh of shapes) if (sh) drawShape(buf, sh, 1);
+}
+function drawShape(buf, sh, mode) {
+  if (sh.cap) { const c = sh.cap; rasterCapsule(buf, c[0], c[1], c[2], c[3], c[4], c[5], sh.ramp, mode); }
+  else { const l = sh.limb; rasterLimb(buf, l[0], l[1], l[2], l[3], sh.prof, sh.ramp, mode, sh.flip || 1, sh.scale || 1); }
+}
+
+// Blit a pre-built pixel sprite {w, h, data, px, py} so that its pivot lands on (x, y)
+function rasterSprite(buf, spr, x, y) {
+  const ox = Math.round(x - spr.px + buf.ox), oy = Math.round(y - spr.py + buf.oy);
+  const ov = buf.override;
+  for (let j = 0; j < spr.h; j++) {
+    const ty = oy + j;
+    if (ty < 0 || ty >= buf.h) continue;
+    for (let i = 0; i < spr.w; i++) {
+      const c = spr.data[j * spr.w + i];
+      if (!c) continue;
+      const tx = ox + i;
+      if (tx < 0 || tx >= buf.w) continue;
+      buf.data[ty * buf.w + tx] = ov ? (spr.outline && spr.outline[j * spr.w + i] ? c : ov.mid) : c;
+    }
+  }
+}

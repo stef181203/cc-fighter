@@ -2,22 +2,18 @@
 // ---------------------------------------------------------------------------
 // Input: keyboard + gamepads -> virtual controllers -> per-fighter input buffer
 // ---------------------------------------------------------------------------
-const BTN = ['L', 'H', 'S', 'U'];
-
-const KEYMAPS = {
-  p1: { up: ['KeyW'], down: ['KeyS'], left: ['KeyA'], right: ['KeyD'], L: ['KeyF'], H: ['KeyG'], S: ['KeyH'], U: ['KeyT'] },
-  p2: { up: ['ArrowUp'], down: ['ArrowDown'], left: ['ArrowLeft'], right: ['ArrowRight'],
-    L: ['KeyK', 'Numpad1'], H: ['KeyL', 'Numpad2'], S: ['Semicolon', 'Numpad3'], U: ['KeyO', 'Numpad0'] },
-  solo: { up: ['KeyW', 'ArrowUp'], down: ['KeyS', 'ArrowDown'], left: ['KeyA', 'ArrowLeft'], right: ['KeyD', 'ArrowRight'],
-    L: ['KeyJ', 'KeyF'], H: ['KeyK', 'KeyG'], S: ['KeyL', 'KeyH'], U: ['KeyI', 'KeyT'] },
-};
+// Buttons: L light, H heavy, S special, U ultimate, B block
+const BTN = ['L', 'H', 'S', 'U', 'B'];
+// (key bindings live in js/game/config.js -> CONTROLS)
 
 const Keyboard = {
   down: new Set(),
   pressedQ: new Set(),  // keys pressed since last poll (so very fast taps are never lost)
   init() {
     window.addEventListener('keydown', e => {
-      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code)) e.preventDefault();
+      // a text prompt (e.g. a password) takes the keyboard while it is open
+      if (this.textSink) { e.preventDefault(); if (!e.repeat) this.textSink(e); return; }
+      if (['ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight', 'Space', 'Tab'].includes(e.code) || (typeof GAME_KEYS !== 'undefined' && GAME_KEYS.has(e.code))) e.preventDefault();
       if (!e.repeat) this.pressedQ.add(e.code);
       this.down.add(e.code);
     });
@@ -25,6 +21,7 @@ const Keyboard = {
     window.addEventListener('blur', () => { this.down.clear(); });
   },
   isDown(code) { return this.down.has(code); },
+  textSink: null,
 };
 
 // Gamepads (standard mapping)
@@ -43,7 +40,7 @@ const Pads = {
         s.connected = true;
         s.up = b(12) || ay < -0.5; s.down = b(13) || ay > 0.5;
         s.left = b(14) || ax < -0.5; s.right = b(15) || ax > 0.5;
-        s.L = b(2) || b(0); s.H = b(3); s.S = b(1); s.U = b(5) || b(7) || b(4) || b(6);
+        s.L = b(2) || b(0); s.H = b(3); s.S = b(1); s.U = b(5) || b(7); s.B = b(4) || b(6);
         s.start = b(9); s.confirm = b(0); s.back = b(1);
       }
       this.cur[i] = s;
@@ -92,13 +89,14 @@ const MenuInput = {
   poll() {
     const kq = Keyboard.pressedQ;
     const any = (...codes) => codes.some(c => kq.has(c));
+    // 2-player menus (character select): each player confirms with Light and backs with Heavy
     const p1 = {
       up: any('KeyW'), down: any('KeyS'), left: any('KeyA'), right: any('KeyD'),
-      confirm: any('KeyF', 'KeyJ', 'Space'), back: any('KeyG', 'KeyK'),
+      confirm: any('KeyF', 'Space'), back: any('KeyG'),
     };
     const p2 = {
       up: any('ArrowUp'), down: any('ArrowDown'), left: any('ArrowLeft'), right: any('ArrowRight'),
-      confirm: any('Enter', 'NumpadEnter', 'Numpad1'), back: any('Backspace', 'Numpad2'),
+      confirm: any('KeyK', 'Enter', 'NumpadEnter', 'Numpad1'), back: any('KeyL', 'Numpad2'),
     };
     for (let i = 0; i < 2; i++) {
       const t = i === 0 ? p1 : p2;
@@ -108,11 +106,14 @@ const MenuInput = {
         t.back = t.back || Pads.pressed(i, 'back');
       }
     }
+    // single-player menus: arrows/WASD, confirm with Enter/Space/Light, back with Esc/Backspace/Heavy
     const all = {};
-    for (const k of ['up', 'down', 'left', 'right', 'confirm', 'back']) all[k] = p1[k] || p2[k];
-    all.confirm = all.confirm || any('Enter');
-    all.back = all.back || any('Escape', 'Backspace');
-    all.pause = any('Escape', 'KeyP') || Pads.pressed(0, 'start') || Pads.pressed(1, 'start');
+    for (const k of ['up', 'down', 'left', 'right']) all[k] = p1[k] || p2[k];
+    all.confirm = any('Enter', 'NumpadEnter', 'Space', 'KeyJ', 'KeyF') || Pads.pressed(0, 'confirm') || Pads.pressed(1, 'confirm') || Pads.pressed(0, 'start');
+    all.back = any('Escape', 'Backspace', 'KeyG') || Pads.pressed(0, 'back') || Pads.pressed(1, 'back');
+    all.esc = any('Escape', 'Backspace');
+    // pause: Esc only (P is Player 2's block button)
+    all.pause = any('Escape') || Pads.pressed(0, 'start') || Pads.pressed(1, 'start');
     all.mute = any('KeyM');
     this.state = { p1, p2, all };
   },
@@ -127,7 +128,7 @@ class InputState {
   constructor() {
     this.frame = 0;
     this.hist = [{ d: 5, f: 0 }];
-    this.btn = { L: -999, H: -999, S: -999, U: -999 };
+    this.btn = { L: -999, H: -999, S: -999, U: -999, B: -999 };
     this.dir = 5; this.h = 0; this.v = 0;
     this.lastTap = { 1: -999, '-1': -999 };
     this.prevH = 0;

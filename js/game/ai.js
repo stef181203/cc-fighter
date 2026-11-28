@@ -4,9 +4,9 @@
 // reacts with human-like delays, blocks, anti-airs, punishes and hit-confirms.
 // ---------------------------------------------------------------------------
 const AI_LEVELS = [
-  { name: 'EASY', react: 24, block: 0.3, aa: 0.18, punish: 0.25, confirm: 0.35, read: 0.5, aggro: 0.4, ult: 0.4, idle: 0.35 },
-  { name: 'NORMAL', react: 14, block: 0.6, aa: 0.5, punish: 0.6, confirm: 0.7, read: 0.7, aggro: 0.55, ult: 0.75, idle: 0.15 },
-  { name: 'HARD', react: 8, block: 0.86, aa: 0.8, punish: 0.9, confirm: 0.95, read: 0.88, aggro: 0.65, ult: 0.95, idle: 0.05 },
+  { name: 'EASY', react: 19, block: 0.42, aa: 0.3, punish: 0.38, confirm: 0.5, read: 0.6, aggro: 0.48, ult: 0.55, idle: 0.24, tech: 0.15, think: 12 },
+  { name: 'NORMAL', react: 11, block: 0.72, aa: 0.62, punish: 0.72, confirm: 0.84, read: 0.8, aggro: 0.6, ult: 0.85, idle: 0.08, tech: 0.3, think: 9 },
+  { name: 'HARD', react: 6, block: 0.92, aa: 0.88, punish: 0.95, confirm: 1.0, read: 0.93, aggro: 0.7, ult: 1.0, idle: 0.02, tech: 0.5, think: 6 },
 ];
 
 const DIRS = {
@@ -43,14 +43,21 @@ class AI {
     const f = this.f;
     if (this.mode !== 'cpu') return this.dummy();
     this.observe();
-    if (f.state === 'thrown' && f.st < 6 && chance(this.L.read * 0.12)) this.press('LH');
+    if (f.state === 'thrown' && f.st < 6 && chance(this.L.tech / 4)) this.press('LH');
     const helpless = ['hitstun', 'airhit', 'knockdown', 'thrown', 'ultheld', 'tech'].includes(f.state);
     if (helpless) {
       this.plan = []; this.reaction = null;
-      this.setDir(f.state === 'knockdown' && chance(this.L.block) ? 'db' : 'n');
+      if (f.state === 'knockdown') {
+        if (f.st === 2) this.wakeChoice = Math.random();
+        const c = this.wakeChoice || 0;
+        if (c < 0.25 * (1 - this.L.idle)) this.setDir('b');                      // back roll
+        else { this.setDir('n'); if (c < 0.5 && f.st > 6) this.press('B'); }      // quick rise
+      } else this.setDir('n');
       if (f.state === 'knockdown' || f.state === 'airhit') this.wakeup = true;
       return;
     }
+    // guard push out of pressure
+    if (f.state === 'blockstun' && f.meter >= TUNING.guardPushCost && f.st === 2 && chance(this.L.read * 0.25)) this.press('S');
     if (this.wakeup && (f.state === 'getup' || NEUTRAL_STATES.has(f.state))) {
       this.wakeup = false;
       this.onWakeup();
@@ -117,6 +124,8 @@ class AI {
   }
 
   dist() { return Math.abs(this.f.opp.x - this.f.x); }
+  // how close this fighter has to be for its close-range attacks to connect
+  reach() { return this.f.def.ai.reach; }
   canAct() { const s = this.f.state; return NEUTRAL_STATES.has(s) || s === 'land' || s === 'dash'; }
 
   // block with a guess of high/low
@@ -137,7 +146,8 @@ class AI {
     const waitContact = { until: () => f.contact || f.state !== 'attack', max: 26 };
     const ender = () => {
       if (f.meter >= 100 && chance(L.ult)) return [{ btn: 'U', cond: hit }];
-      if (chance(L.confirm)) return [{ btn: 'S', dir: f.def.id === 'kira' || chance(0.5) ? 'f' : 'd', cond: hit }];
+      const c = f.def.ai.confirm;
+      if (chance(L.confirm)) return [{ btn: 'S', dir: c === 'f' || (c === 'mix' && chance(0.5)) ? 'f' : 'd', cond: hit }];
       return [];
     };
     switch (kind) {
@@ -220,8 +230,8 @@ class AI {
         const unsafe = (o.state === 'attack' && o.move && (o.move.startup + o.move.active + o.move.recovery - o.mf) > 9) || (o.state === 'land' && o.landLen > 8);
         if (!unsafe) return false;
         const dd = this.dist();
-        if (f.meter >= 100 && chance(L.ult) && dd < 140) this.plan.splice(1, 0, { btn: 'U' });
-        else if (dd < 62) this.plan.splice(1, 0, ...this.comboPlan(chance(0.5) ? 'heavy' : 'chain'));
+        if (f.meter >= 100 && chance(L.ult) && dd < f.def.ai.ultRange) this.plan.splice(1, 0, { btn: 'U' });
+        else if (dd < this.reach()) this.plan.splice(1, 0, ...this.comboPlan(chance(0.5) ? 'heavy' : 'chain'));
         else if (dd < 140) this.plan.splice(1, 0, { btn: 'S', dir: 'f' });
         return true;
       },
@@ -240,27 +250,32 @@ class AI {
     const f = this.f, o = f.opp, L = this.L;
     if (!this.canAct()) { this.cool = 2; return; }
     const d = this.dist();
-    this.cool = randi(4, 14);
+    this.cool = randi(2, this.L.think);
     if (chance(L.idle)) { this.setPlan([{ dir: 'n', f: randi(10, 40) }]); return; }
     // punish visible recovery
     if (o.state === 'attack' && o.move && o.mf >= o.move.startup + o.move.active && (o.move.startup + o.move.active + o.move.recovery - o.mf) > 10 && chance(L.punish * 0.6)) {
-      if (d < 64) { this.setPlan(this.comboPlan('heavy')); return; }
+      if (d < this.reach()) { this.setPlan(this.comboPlan('heavy')); return; }
       if (d < 150) { this.setPlan([{ btn: 'S', dir: 'f' }]); return; }
     }
     if (o.state === 'knockdown' || o.state === 'getup') {
-      if (d > 60) this.setPlan([{ dir: 'f', until: () => this.dist() < 56 || !(o.state === 'knockdown' || o.state === 'getup'), max: 50 }]);
+      if (d > this.reach()) this.setPlan([{ dir: 'f', until: () => this.dist() < this.reach() - 6 || !(o.state === 'knockdown' || o.state === 'getup'), max: 50 }]);
       else this.setPlan([{ dir: chance(0.5) ? 'n' : 'b', until: () => o.state !== 'getup' && o.state !== 'knockdown', max: 60 }, ...this.closeOption(true)]);
       return;
     }
     const r = Math.random();
+    // ranged ultimate (beam-type supers reach far)
+    const ult = f.moves.ult;
+    const AIp = f.def.ai;
+    if (ult && f.meter >= 100 && AIp.ultRange > 150 && d < AIp.ultRange && o.grounded && chance(L.ult * 0.25)) { this.setPlan([{ btn: 'U' }, { f: 30 }]); return; }
+    if (d > 120 && d < 260 && chance(0.12 + L.aggro * 0.12)) { this.setPlan(this.runIn()); return; }
     if (d > 220) {
-      if (r < 0.35 && !f.projectile) this.setPlan([{ btn: 'S', dir: 'n' }, { f: randi(10, 30) }]);
+      if (r < AIp.projBias + 0.05 && !f.projectile) this.setPlan([{ btn: 'S', dir: 'n' }, { f: randi(10, 30) }]);
       else if (r < 0.5) this.setPlan([{ dir: 'f', f: 2 }, { dir: 'n', f: 2 }, { dir: 'f', f: 2 }, { f: 18 }]);
       else this.setPlan([{ dir: 'f', f: randi(20, 50) }]);
-    } else if (d > 90) {
-      if (r < 0.2 && !f.projectile) this.setPlan([{ btn: 'S', dir: 'n' }, { f: 16 }]);
+    } else if (d > this.reach() + 24) {
+      if (r < AIp.projBias * 0.6 && !f.projectile) this.setPlan([{ btn: 'S', dir: 'n' }, { f: 16 }]);
       else if (r < 0.2 + L.aggro * 0.3) this.setPlan(this.jumpIn());
-      else if (r < 0.55) this.setPlan([{ dir: 'f', until: () => this.dist() < 80, max: randi(20, 45) }, ...this.closeOption()]);
+      else if (r < 0.55) this.setPlan([{ dir: 'f', until: () => this.dist() < this.reach() + 12, max: randi(20, 45) }, ...this.closeOption()]);
       else if (r < 0.7) this.setPlan([{ dir: 'f', f: 2 }, { dir: 'n', f: 2 }, { dir: 'f', f: 2 }, { f: 12 }, ...this.closeOption()]);
       else if (r < 0.82) this.setPlan([{ dir: 'b', f: randi(10, 30) }]);
       else this.setPlan([{ dir: 'db', f: randi(15, 35) }]);
@@ -270,13 +285,17 @@ class AI {
   }
 
   closeOption(meaty) {
-    const f = this.f, L = this.L, d = this.dist();
+    const f = this.f, L = this.L, d = this.dist(), R = this.reach();
     const r = Math.random();
-    if (d > 80) return [{ dir: 'f', until: () => this.dist() < 64, max: 20 }];
+    if (d > R + 14) return [{ dir: 'f', until: () => this.dist() < R, max: 20 }];
+    // grapplers go for the throw (or the grab ultimate) more often
+    const tb = f.def.ai.throwBias;
+    if (f.meter >= 100 && f.def.ai.ultRange < 100 && d < f.def.ai.ultRange && chance(L.ult * 0.3)) return [{ btn: 'U' }];
+    if (d < f.def.throwRange + 2 && chance(tb)) return this.comboPlan('throw');
     if (r < 0.28) return this.comboPlan('chain');
     if (r < 0.45) return this.comboPlan('low');
     if (r < 0.55) return this.comboPlan('heavy');
-    if (r < 0.63 && d < 60) return this.comboPlan('throw');
+    if (r < 0.63 && d < f.def.throwRange + 2) return this.comboPlan('throw');
     if (r < 0.7) return this.comboPlan('sweep');
     if (r < 0.76) return this.comboPlan('overhead');
     if (r < 0.88 && !meaty) return [{ dir: chance(0.5) ? 'b' : 'db', f: randi(12, 30) }];
@@ -288,9 +307,19 @@ class AI {
     return [
       { dir: 'uf', f: 3 },
       { dir: 'n', until: () => f.y < 0 && f.vy > 0.5 && (Math.abs(o.x - f.x) < 70 || f.vy > 4), max: 40 },
-      { btn: 'H', until: () => f.y >= 0, max: 40 },
+      { btn: 'H', dir: chance(0.35) ? 'd' : 'n', until: () => f.y >= 0, max: 40 },
       { dir: 'n', f: 1 },
       ...this.comboPlan(chance(0.5) ? 'chain' : 'low'),
+    ];
+  }
+
+  runIn() {
+    const f = this.f;
+    return [
+      { dir: 'f', f: 2 }, { dir: 'n', f: 2 },
+      { dir: 'f', until: () => this.dist() < this.reach() || f.state !== 'run' && f.st > 4, max: 40 },
+      { dir: 'f', btn: chance(0.5) ? 'H' : 'L', cond: () => f.state === 'run' },
+      { f: 20 },
     ];
   }
 }

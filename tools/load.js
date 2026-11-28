@@ -17,7 +17,7 @@ const ctx = vm.createContext({
   performance: { now: () => Date.now() }, setInterval: () => 0, clearInterval: noop,
 });
 const html = fs.readFileSync(path.join(__dirname, '..', 'index.html'), 'utf8');
-const files = [...html.matchAll(/src="(js\/[^"]+)"/g)].map(m => m[1]);
+const files = [...html.matchAll(/src="([^"]+\.js)"/g)].map(m => m[1]);
 for (const f of files) vm.runInContext(fs.readFileSync(path.join(__dirname, '..', f), 'utf8'), ctx, { filename: f });
 
 module.exports = ctx;

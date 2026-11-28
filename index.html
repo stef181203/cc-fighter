@@ -4,39 +4,54 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>CC Fighter</title>
+  <link rel="icon" type="image/png" href="assets/logo_64.png">
   <style>
-    html, body {
-      margin: 0; padding: 0; height: 100%;
-      background: #07040f;
-      overflow: hidden;
-    }
+    html, body { margin: 0; padding: 0; height: 100%; background: #030c08; overflow: hidden; }
     body { display: flex; align-items: center; justify-content: center; }
     canvas {
       display: block;
       image-rendering: pixelated;
       image-rendering: crisp-edges;
       background: #000;
-      box-shadow: 0 0 60px rgba(120, 60, 200, 0.25);
+      box-shadow: 0 0 60px rgba(60, 190, 120, 0.18);
     }
   </style>
 </head>
 <body>
   <canvas id="game" width="480" height="270"></canvas>
-  <script src="js/core.js"></script>
-  <script src="js/font.js"></script>
-  <script src="js/raster.js"></script>
-  <script src="js/pose.js"></script>
-  <script src="js/anims_common.js"></script>
-  <script src="js/char_kira.js"></script>
-  <script src="js/char_torvald.js"></script>
-  <script src="js/input.js"></script>
-  <script src="js/audio.js"></script>
-  <script src="js/effects.js"></script>
-  <script src="js/stage.js"></script>
-  <script src="js/fighter.js"></script>
-  <script src="js/hud.js"></script>
-  <script src="js/match.js"></script>
-  <script src="js/ai.js"></script>
-  <script src="js/game.js"></script>
+  <!-- engine: generic pixel-art / input / audio / effects -->
+  <script src="js/engine/core.js"></script>
+  <script src="js/engine/font.js"></script>
+  <script src="js/engine/raster.js"></script>
+  <script src="js/engine/pose.js"></script>
+  <script src="js/engine/input.js"></script>
+  <script src="js/engine/audio.js"></script>
+  <script src="js/engine/effects.js"></script>
+  <!-- game systems -->
+  <script src="js/game/config.js"></script>
+  <script src="faces/faces.js"></script>
+  <script src="js/game/faces.js"></script>
+  <script src="js/game/heads.js"></script>
+  <script src="js/game/head3d.js"></script>
+  <script src="js/game/body.js"></script>
+  <script src="js/game/anims_common.js"></script>
+  <script src="js/game/characters.js"></script>
+  <script src="js/game/behaviors.js"></script>
+  <script src="js/game/stage.js"></script>
+  <script src="js/game/fighter.js"></script>
+  <script src="js/game/hud.js"></script>
+  <script src="js/game/match.js"></script>
+  <script src="js/game/ai.js"></script>
+  <!-- characters (data only) -->
+  <script src="characters/sheva.js"></script>
+  <script src="characters/bato_bole.js"></script>
+  <script src="characters/dule.js"></script>
+  <script src="characters/ficho.js"></script>
+  <script src="characters/nikolaj.js"></script>
+  <script src="characters/boshko.js"></script>
+  <script src="characters/costa.js"></script>
+  <script src="characters/dare.js"></script>
+  <!-- scenes & main loop -->
+  <script src="js/game/scenes.js"></script>
 </body>
 </html>

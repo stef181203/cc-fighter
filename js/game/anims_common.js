@@ -129,6 +129,42 @@ function buildCommonAnims(S, C, opts = {}) {
     { t: 18, reset: true },
   ]);
 
+  // Running: long strides, pumping arms
+  A.run = procAnim((frame) => {
+    const T = 16, ph = (frame % T) / T;
+    const foot = (q) => {
+      q = ((q % 1) + 1) % 1;
+      if (q < 0.42) return [15 - (q / 0.42) * 30, 0];
+      const u = (q - 0.42) / 0.58;
+      return [-15 + 31 * Ease.inOut(u), -Math.sin(u * Math.PI) * 11];
+    };
+    const a = foot(ph), b = foot(ph + 0.5);
+    const p = poseClone(S);
+    const sw = Math.sin(ph * Math.PI * 2);
+    p.hip = [4, -41 + Math.abs(Math.cos(ph * Math.PI * 2)) * 2.2];
+    p.lean = 24; p.head = -18;
+    p.fF = [6 + a[0], a[1]]; p.fN = [2 + b[0], b[1]];
+    p.tF = a[1] < -1 ? 30 : 0; p.tN = b[1] < -1 ? 30 : 0;
+    p.hF = [8 + sw * 11, 6 - Math.cos(ph * Math.PI * 2) * 3];
+    p.hN = [8 - sw * 11, 6 + Math.cos(ph * Math.PI * 2) * 3];
+    return p;
+  }, { loop: true });
+  A.runStop = makeAnim(S, [
+    { t: 0, hip: [-3, -34], lean: -12, head: 6, fF: [20, 0], fN: [-10, 0], hF: [18, -2], hN: [14, 2] },
+    { t: 9, reset: true, e: 'out' },
+  ]);
+  A.backRoll = makeAnim(S, [
+    { t: 0, hip: [0, -22], lean: 30, head: -20, fF: [10, -6], fN: [-4, -8], hF: [10, 6], hN: [6, 8] },
+    { t: 4, hip: [0, -24], rot: -40, fF: [12, -18], fN: [4, -20], e: 'out' },
+    { t: 16, rot: -330, e: 'linear' },
+    { t: 20, hip: [0, -26], rot: -360, fF: [12, 0], fN: [-12, 0], e: 'out' },
+    { t: 26, reset: true, rot: -360, e: 'inOut' },
+  ]);
+  A.guardPush = makeAnim(S, [
+    { t: 0, hip: add2(S.hip, [-3, 1]), lean: -6, hF: [10, -10], hN: [10, -6] },
+    { t: 3, hip: add2(S.hip, [3, 0]), lean: 14, hF: [26, -6], hN: [24, -2], openF: 1, openN: 1, e: 'snap' },
+    { t: 18, reset: true, e: 'inOut' },
+  ]);
   A.ultCineDefault = A.idle;
   return A;
 }
