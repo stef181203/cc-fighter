@@ -20,3 +20,6 @@ out/
 # Local env / secrets
 .env
 .env.*
+
+# Source photos (kept locally, not published)
+character-pictures/
