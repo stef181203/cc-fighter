@@ -72,13 +72,22 @@ function paletteIndex(r, g, b, rgb, x, y, points) {
   // The paintings use warmer shadows than the display palette. Separate
   // skin and hair before matching tones so a gi swap cannot dye the face.
   const warmSkin = r > g * 1.10 && g > b * 1.18 && g > r * 0.32 && g < r * 0.87;
+  const [gr,gg,gb] = rgb[4];
+  const orangeGi = gr > gg*1.5 && gg > gb*2.5;
+  const orangePaint = r > g*1.35 && g > b*2.7;
+  const isCloth = orangeGi && orangePaint && !near(points[1], 9, 10);
+  const brownCloth = orangeGi && !isCloth && !head && r >= 42 && r < 130 &&
+    g < r*0.66 && g > r*0.31 && b < g*0.81 &&
+    (belt || near(points[0], 14, 22)) && !near(points[4], 7, 6) && !near(points[6], 7, 6);
   const face = head && warmSkin;
   const skin = warmSkin && (face || wrist || near(points[3], 14, 13) ||
     near(points[5], 14, 13) || near(points[9], 15, 10) || near(points[12], 15, 10));
   if (Math.max(r,g,b) < 27) return 1;
   let best=1,distance=Infinity;
   for (let i=1;i<rgb.length;i++) {
-    if (skin && i>=2 && (i<10 || i>=16)) continue;
+    if (isCloth && i>=6) continue;
+    if (brownCloth && (belt ? i<16 || i>=20 : i<6 || i>=10)) continue;
+    if (!isCloth && !brownCloth && skin && i>=2 && (i<10 || i>=16)) continue;
     if (i>=10 && i<14 && !warmSkin) continue;
     if (i>=14 && i<16 && !head) continue;
     if (i>=16 && i<20 && !belt) continue;
