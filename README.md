@@ -13,7 +13,7 @@
 
 ## Overview
 
-CC Fighter is a best-of-three versus fighting game with single-player matches against a CPU opponent, a training mode, and local two-player matches on a single keyboard. Characters are drawn every frame from a skeletal rig as 1990s-arcade-style karate fighters: one continuous, outlined and shaded body in a cloth gi whose jacket hem and belt swing as they move. Animations interpolate smoothly instead of relying on sprite sheets. All sound effects and music are synthesized at runtime.
+CC Fighter is a best-of-three versus fighting game with single-player matches against a CPU opponent, a training mode, and local two-player matches on a single keyboard. Each fighter has a skeletal rig that drives movement and hit detection. Sheva has a complete set of arcade-style sprite drawings, from his opening stance through his ultimate and victory. The other fighters use the cloth-gi rig renderer. All sound effects and music are synthesized at runtime.
 
 ## Getting started
 
@@ -89,11 +89,22 @@ The game uses plain JavaScript loaded through `<script>` tags. There is no build
 |---|---|
 | `node tools/test.js` | Mechanics test suite: chains, cancels, specials, throws, blocking, ultimates and input fuzzing |
 | `node tools/sim.js [matches] [cpuLevel]` | Headless CPU-vs-CPU matches with aggregated statistics |
-| `node tools/preview.js` | Render heads or poses to a PNG for visual inspection |
+| `node tools/preview.js` | Render heads, poses, headless guides, or guide/sprite pairs |
+| `node tools/sprite-sheets.js <fighter-id> <directory>` | Export pose guides and the animation timing manifest |
+| `node tools/pack-sprites.js <fighter-id> <directory> <out.js>` | Register, palette-map and pack full-figure animation sheets |
+| `node tools/sprite-review.js <fighter-id> <directory>` | Export a gallery of all animated clips and guide comparisons |
 | `node tools/shot.js` | Drive headless Chrome and capture screenshots |
 | `node tools/add_face.js <photo> <id>` | Embed a portrait photo into `faces/faces.js` |
 
 Characters are pure data files; adding one requires no engine changes. See [`docs/ADDING_A_CHARACTER.md`](docs/ADDING_A_CHARACTER.md).
+
+### Sheva artwork
+
+Sheva uses full-figure cels with a drawn face during fights. The HUD and character select show his original photo in Photo portrait mode. His gameplay joints still drive hit detection and position the art. Both costumes use the same indexed drawings. Whole-body turns rotate around the hip so throws, rolls and aerial flips track the collision pose.
+
+To review all animations, run `node tools/sprite-review.js sheva out/sheva/review` and open `out/sheva/review/index.html`. Each clip plays on the game clock and links to a guide comparison. Pause and advance one tick to inspect a strike. The gallery reads the same embedded data as the game.
+
+To revise the drawings, run `node tools/sprite-sheets.js sheva out/sheva/full`. This samples the game's animation definitions, creates six-pose guides and writes the mapping from game ticks to drawings. Paint six separate full-body cels per sheet against those poses, save each sheet as `art-N.png` beside `guide-N.png`, then run `node tools/pack-sprites.js sheva out/sheva/full sprites/sheva.js`. Keep the guides and raw sheets in the ignored `out/` directory. The checked-in sprite data loads directly from disk.
 
 ## Contributing
 

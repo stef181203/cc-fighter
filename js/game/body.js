@@ -422,10 +422,10 @@ const Body = {
     this.belt(d);
     // 4. head
     buf.curLayer = LY.head;
-    if (painted) {
+    if (painted && !opts.headless) {
       const deg = Math.atan2(up[0], -up[1]) / DEG;
       rasterSprite(buf, HeadArt.get(def, palIdx, look, expr, deg), hd[0], hd[1]);
-    } else {
+    } else if (!opts.headless) {
       rasterGroup(buf, [
         [hd[0], hd[1], hd[0], hd[1], R, R, P.skin],
         [...hp(0.28, -0.42), ...hp(0.56, -0.6), R * 0.42, R * 0.4, P.skin],
