@@ -33,12 +33,14 @@ defineCharacter({
     hair: { style: 'short', color: '#2a1e18' },
     beard: { style: 'full', color: '#4a3424' },
     build: 'athleticM',
-    top: { style: 'gi', color: '#3d35a8', trim: '#e8e6ff' },
-    legs: { pants: '#1d1f2c', style: 'fitted', feet: 'wraps', feetColor: '#e8e6ff' },
-    belt: '#e8e6ff',
+    // bright indigo gi with silver-white lapels and a silver belt
+    // (Costa shares the INDIGO team: he wears the dark sleeveless gi with violet)
+    gi: { color: '#5248de', trim: '#eceeff', sleeves: 'mid' },
+    belt: { color: '#d4d8ee' },
   },
+  // mirror-match palette: moon-white gi with indigo lapels and belt
   altLooks: [
-    { top: { color: '#cbbfae', trim: '#5146d8' }, legs: { pants: '#26283a', feetColor: '#5146d8' }, belt: '#5146d8' },
+    { gi: { color: '#e4e4ee', trim: '#5248de' }, belt: { color: '#4038b8' } },
   ],
 
   // deep karate stance, blade hands forward

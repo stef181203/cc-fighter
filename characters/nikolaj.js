@@ -30,12 +30,14 @@ defineCharacter({
     hair: { style: 'bald', color: '#1a1412' },
     beard: { style: 'full', color: '#1c1614' },
     build: 'stockyM',
-    top: { style: 'tee', color: '#3aa64a', trim: '#1f5a28' },
-    arms: { wraps: '#1d2a1f' },
-    legs: { pants: '#22262a', style: 'fitted', feet: 'shoes', feetColor: '#2b2f2a' },
+    // green gi, dark green lapels, black belt, white hand wraps
+    gi: { color: '#37a845', trim: '#164a20', sleeves: 'mid' },
+    belt: { color: '#141814' },
+    wraps: '#ece8dc',
   },
+  // mirror-match palette: navy gi with green trim, belt and wraps
   altLooks: [
-    { top: { color: '#1f2a44', trim: '#3fbf4a' }, arms: { wraps: '#3fbf4a' }, legs: { pants: '#2e3a2c' } },
+    { gi: { color: '#22304c', trim: '#3fbf4a' }, belt: { color: '#3fbf4a' }, wraps: '#3fbf4a' },
   ],
 
   // low, side-on stance, coiled to spin

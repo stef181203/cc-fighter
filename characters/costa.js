@@ -32,13 +32,15 @@ defineCharacter({
     hair: { style: 'short', color: '#2a2622' },
     beard: { style: 'short', color: '#4a4038' },
     build: 'heavyM',
-    top: { style: 'tank', color: '#4b3fc8', trim: '#8a80ff' },
-    arms: { wraps: '#2a2380' },
-    legs: { pants: '#1c1c24', style: 'fitted', feet: 'boots', feetColor: '#24222c' },
-    belt: '#8a80ff',
+    // deep navy-indigo gi with the sleeves torn off, violet trim, black belt, violet hand wraps
+    // (Dare shares the INDIGO team: he wears the bright indigo gi with silver)
+    gi: { color: '#2c2774', trim: '#9a90ff', sleeves: 'none' },
+    belt: { color: '#131118' },
+    wraps: '#a49cff',
   },
+  // mirror-match palette: pale lavender gi, navy trim, belt and wraps
   altLooks: [
-    { top: { color: '#22202e', trim: '#8a80ff' }, arms: { wraps: '#8a80ff' }, legs: { pants: '#2e2a44' } },
+    { gi: { color: '#d6d2ea', trim: '#2c2774' }, belt: { color: '#2c2774' }, wraps: '#2c2774' },
   ],
 
   // upright wrestler stance, hands ready to grab

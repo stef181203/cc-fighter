@@ -1,9 +1,20 @@
 'use strict';
 // ---------------------------------------------------------------------------
-// Generic character renderer.
-// A character's appearance is pure data (its `look`): skin, hair style, beard,
-// outfit, gear... This module turns a solved skeleton + look into pixel art.
-// New styles are added by registering functions in HAIR / BEARD / TOPS.
+// Generic character renderer: arcade karate fighters.
+// A character's appearance is pure data (its `look`): skin, build, gi colors,
+// belt, wraps... This module turns a solved skeleton + look into pixel art.
+//
+// The body is drawn as a few smooth-skinned layers (see "Skinned layers" in
+// engine/raster.js), back to front:
+//   far arm, far sleeve, far leg, far trouser leg, near leg, near trouser leg,
+//   neck, gi jacket (torso + traps + skirt), belt, belt tails, head,
+//   near arm, near sleeve.
+// Each layer is ONE continuous distance field (limbs merged with a smooth
+// minimum), so there are no seams or ball joints, and the outline is drawn
+// once for the whole figure. Cloth (sleeves, trousers, jacket skirt) is a
+// separate layer over the anatomy: wider than the limb inside it, sagging on
+// the side that faces the ground, and the skirt hem and belt tails swing on
+// secondary-motion chains.
 //
 // Head-space helper hp(a, b): a point `a` head-radii toward the face and `b`
 // head-radii up from the head center (follows head tilt and body rotation).
@@ -31,97 +42,155 @@ const LOOK_DEFAULTS = {
   beard: null,
   headband: null,
   face: null,                     // { image: <data url>, crop: [x,y,w,h], hideHair: false }
-  top: { style: 'tank', color: '#2f6b4a', trim: null },
-  arms: { r: [3.6, 3.2, 3.8], sleeve: null, sleeveColor: null, wraps: null, gauntlet: null },
-  legs: { r: [5.6, 4.6, 4.6, 3.5], pants: '#24282a', style: 'fitted', feet: 'shoes', feetColor: '#e9ece4' },
-  torso: { r: [6.4, 8.2] },
   build: 'athleticM',             // anatomy preset (see BUILDS), scaled by rig.k
-  belt: null, sash: null, shoulderPad: null, necklace: null,
+  // karate gi. color: jacket; pants: trousers (default = color); trim: lapels, cuffs, jacket edge;
+  // sleeves: 'long' | 'mid' (to mid-forearm) | 'short' | 'none' (torn off); length: jacket skirt length
+  gi: { color: '#ecebe4', pants: null, trim: null, sleeves: 'mid', length: 1 },
+  belt: { color: '#1c1a1e', tails: true },
+  wraps: null,                    // hand wraps color (fists and wrists)
 };
 
 // Anatomy presets: [t, front, back] radius profiles at body scale 1.
-// front = anterior side (chest, biceps, quads, shin), back = posterior (back, triceps, hamstrings, calf)
-const BUILDS = {
-  athleticF: {
-    torso: [[0, 6.0, 7.0], [0.2, 5.0, 5.9], [0.42, 5.0, 5.2], [0.62, 6.2, 5.6], [0.78, 7.0, 6.0], [0.92, 6.2, 5.8], [1, 4.4, 4.6]],
-    upper: [[0, 3.2, 3.2], [0.38, 3.2, 3.1], [0.82, 2.5, 2.6], [1, 2.3, 2.4]],
-    fore: [[0, 2.5, 2.6], [0.22, 2.9, 2.8], [0.78, 2.0, 2.0], [1, 1.8, 1.8]],
-    thigh: [[0, 5.4, 6.2], [0.3, 5.7, 5.3], [0.72, 4.4, 3.9], [1, 3.3, 3.3]],
-    shin: [[0, 3.3, 3.5], [0.26, 3.0, 4.4], [0.68, 2.3, 2.8], [1, 1.9, 2.0]],
-    neck: 2.4, delt: 3.4, trap: 2.2, fist: 2.5, foot: 2.3,
-  },
-  athleticM: {
-    torso: [[0, 6.6, 7.0], [0.22, 6.0, 6.2], [0.45, 6.6, 6.2], [0.68, 8.2, 7.0], [0.86, 8.6, 7.4], [1, 5.6, 5.8]],
-    upper: [[0, 4.0, 4.0], [0.38, 4.2, 3.8], [0.82, 3.1, 3.2], [1, 2.9, 3.0]],
-    fore: [[0, 3.1, 3.2], [0.22, 3.6, 3.4], [0.78, 2.5, 2.5], [1, 2.3, 2.3]],
-    thigh: [[0, 6.0, 6.4], [0.3, 6.4, 5.8], [0.72, 5.0, 4.4], [1, 3.8, 3.8]],
-    shin: [[0, 3.8, 4.0], [0.26, 3.4, 5.0], [0.68, 2.7, 3.2], [1, 2.2, 2.3]],
-    neck: 3.2, delt: 4.2, trap: 3.0, fist: 3.0, foot: 2.6,
-  },
-  leanM: {   // skinny, long-limbed
-    torso: [[0, 5.6, 6.2], [0.22, 5.0, 5.4], [0.45, 5.4, 5.3], [0.68, 6.6, 6.0], [0.86, 7.0, 6.2], [1, 4.8, 5.0]],
-    upper: [[0, 3.0, 3.0], [0.38, 3.0, 2.9], [0.82, 2.4, 2.5], [1, 2.2, 2.3]],
-    fore: [[0, 2.4, 2.5], [0.22, 2.7, 2.6], [0.78, 2.0, 2.0], [1, 1.8, 1.8]],
-    thigh: [[0, 5.0, 5.4], [0.3, 5.1, 4.7], [0.72, 4.0, 3.6], [1, 3.1, 3.1]],
-    shin: [[0, 3.1, 3.3], [0.26, 2.8, 3.8], [0.68, 2.2, 2.6], [1, 1.8, 1.9]],
-    neck: 2.4, delt: 3.1, trap: 2.3, fist: 2.5, foot: 2.4,
-  },
-  stockyM: { // compact and solid
-    torso: [[0, 7.2, 7.4], [0.22, 7.0, 6.8], [0.45, 7.4, 6.8], [0.68, 8.8, 7.6], [0.86, 9.0, 7.8], [1, 6.0, 6.2]],
-    upper: [[0, 4.4, 4.4], [0.38, 4.6, 4.2], [0.82, 3.4, 3.5], [1, 3.2, 3.3]],
-    fore: [[0, 3.4, 3.5], [0.22, 3.9, 3.7], [0.78, 2.8, 2.8], [1, 2.5, 2.5]],
-    thigh: [[0, 6.5, 6.9], [0.3, 6.8, 6.2], [0.72, 5.3, 4.7], [1, 4.0, 4.0]],
-    shin: [[0, 4.0, 4.2], [0.26, 3.6, 5.2], [0.68, 2.9, 3.4], [1, 2.4, 2.5]],
-    neck: 3.6, delt: 4.6, trap: 3.6, fist: 3.3, foot: 2.8,
-  },
-  bigM: {    // big and heavy, with a belly
-    torso: [[0, 9.0, 9.0], [0.22, 10.2, 8.6], [0.42, 11.0, 8.8], [0.62, 10.6, 9.2], [0.82, 10.4, 9.4], [1, 7.4, 7.8]],
-    upper: [[0, 5.2, 5.2], [0.38, 5.4, 5.0], [0.82, 4.2, 4.3], [1, 3.9, 4.0]],
-    fore: [[0, 4.1, 4.2], [0.22, 4.5, 4.3], [0.78, 3.4, 3.4], [1, 3.1, 3.1]],
-    thigh: [[0, 7.8, 8.2], [0.3, 8.0, 7.4], [0.72, 6.3, 5.6], [1, 4.8, 4.8]],
-    shin: [[0, 4.8, 5.0], [0.26, 4.4, 6.0], [0.68, 3.5, 4.1], [1, 3.0, 3.0]],
-    neck: 4.8, delt: 5.4, trap: 4.8, fist: 3.8, foot: 3.2,
-  },
-  heavyM: {
-    torso: [[0, 8.0, 8.4], [0.25, 8.6, 7.6], [0.5, 8.8, 8.0], [0.72, 9.8, 8.8], [0.88, 10.0, 9.0], [1, 7.0, 7.4]],
-    upper: [[0, 5.0, 5.0], [0.38, 5.4, 4.8], [0.82, 4.0, 4.2], [1, 3.7, 3.9]],
-    fore: [[0, 4.0, 4.1], [0.22, 4.6, 4.3], [0.78, 3.3, 3.3], [1, 3.0, 3.0]],
-    thigh: [[0, 7.2, 7.6], [0.3, 7.6, 7.0], [0.72, 6.0, 5.4], [1, 4.6, 4.6]],
-    shin: [[0, 4.6, 4.8], [0.26, 4.2, 6.0], [0.68, 3.3, 4.0], [1, 2.8, 2.9]],
-    neck: 4.4, delt: 5.4, trap: 4.4, fist: 3.6, foot: 3.0,
-  },
+// front = anterior side (chest, biceps, quads, shin), back = posterior (back, triceps, hamstrings, calf).
+// Heroic arcade proportions: broad chest, thick neck, heavy forearms, big fists and feet.
+const HERO = {
+  torso: [[0, 7.2, 7.4], [0.22, 6.6, 6.6], [0.45, 7.4, 7.0], [0.68, 8.9, 7.8], [0.86, 9.3, 8.0], [1, 5.8, 6.0]],
+  upper: [[0, 5.0, 5.0], [0.4, 5.3, 4.8], [0.85, 3.9, 3.9], [1, 3.6, 3.7]],
+  fore: [[0, 3.9, 3.9], [0.25, 4.5, 4.1], [0.7, 3.5, 3.2], [1, 2.9, 2.6]],
+  thigh: [[0, 5.2, 5.6], [0.3, 5.4, 5.0], [0.75, 4.3, 3.9], [1, 3.4, 3.4]],
+  shin: [[0, 3.8, 4.0], [0.28, 3.5, 5.0], [0.7, 2.7, 3.2], [1, 2.3, 2.4]],
+  neck: 3.9, trap: 4.0, fist: 3.2, foot: 2.9,
 };
 const scaleProf = (prof, f, fb = f) => prof.map(([t, a, b]) => [t, a * f, b * fb]);
-// global slimming pass: keeps every build's character but avoids heavy, sumo-like legs
-const BUILD_SLIM = { torso: 0.93, upper: 0.94, fore: 0.94, thigh: 0.8, shin: 0.85 };
-for (const b of Object.values(BUILDS)) for (const part in BUILD_SLIM) b[part] = scaleProf(b[part], BUILD_SLIM[part]);
+function makeBuild(m, extra = {}) {
+  return {
+    torso: scaleProf(HERO.torso, m.torso), upper: scaleProf(HERO.upper, m.arm), fore: scaleProf(HERO.fore, m.arm),
+    thigh: scaleProf(HERO.thigh, m.leg), shin: scaleProf(HERO.shin, m.leg),
+    neck: HERO.neck * m.neck, trap: HERO.trap * m.torso, fist: HERO.fist * m.fist, foot: HERO.foot * m.foot, ...extra,
+  };
+}
+const BUILDS = {
+  athleticM: makeBuild({ torso: 1, arm: 1, leg: 1, neck: 1, fist: 1, foot: 1 }),
+  leanM: makeBuild({ torso: 0.86, arm: 0.84, leg: 0.86, neck: 0.84, fist: 0.9, foot: 0.92 }),   // long and wiry
+  stockyM: makeBuild({ torso: 1.06, arm: 1.08, leg: 1.06, neck: 1.1, fist: 1.06, foot: 1.02 }), // compact and solid
+  heavyM: makeBuild({ torso: 1.05, arm: 1.1, leg: 1.06, neck: 1.08, fist: 1.1, foot: 1.06 }),
+  bigM: makeBuild({ torso: 1, arm: 1.16, leg: 1.12, neck: 1.3, fist: 1.16, foot: 1.1 }, {     // big, with a belly
+    torso: [[0, 9.2, 8.8], [0.22, 10.4, 8.4], [0.42, 11.0, 8.6], [0.62, 10.6, 9.0], [0.82, 10.4, 9.2], [1, 7.0, 7.4]],
+  }),
+  athleticF: makeBuild({ torso: 0.8, arm: 0.76, leg: 0.84, neck: 0.66, fist: 0.8, foot: 0.84 }),
+};
 
-// Resolve a look into the palette of material ramps used for drawing
+// Draw layers (back to front). Also the bit used in layer `joins` masks.
+const LY = { farArm: 1, farSleeve: 2, farLeg: 3, farPants: 4, nearLeg: 5, nearPants: 6, neck: 7, torso: 8, belt: 9, tails: 10, head: 11, nearArm: 12, nearSleeve: 13 };
+const LBIT = id => 1 << id;
+
+// Gi cut, in body units (times rig.k): how much the cloth stands off the body
+const GI = {
+  jacket: 1.0, blouse: 0.9,      // jacket over the torso, bunching above the belt
+  sleeve: [1.5, 1.8], cuff: 1.4, // sleeve over the upper arm (front, back), extra flare at the cuff
+  pants: [1.4, 1.6], hem: 1.6,   // trouser leg over the thigh, extra flare at the hem
+  beltH: 3.4, hemLen: 12,       // belt height above the hip joint, jacket skirt length below the belt
+  pantsCut: 0.8,                 // trousers end this far down the shin (above the ankle)
+};
+const SLEEVE_CUT = { long: 0.86, mid: 0.4 };
+
+// sample a profile over [t0, t1] into a new 0..1 profile, adding (front, back) cloth offsets that ramp from a0 to a1
+function clothProf(prof, t0, t1, a0, a1, b0 = a0, b1 = a1) {
+  const out = [];
+  for (let i = 0; i <= 6; i++) {
+    const u = i / 6, p = profAt(prof, t0 + (t1 - t0) * u);
+    out.push([u, p[1] + a0 + (a1 - a0) * u, p[2] + b0 + (b1 - b0) * u]);
+  }
+  return out;
+}
+// Body-unit shapes for a look (cached on its palette)
+function giShapes(look) {
+  const b = BUILDS[look.build] || BUILDS.athleticM;
+  const g = look.gi || LOOK_DEFAULTS.gi;
+  const torso = [];
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12, p = profAt(b.torso, t);
+    const bl = GI.blouse * Math.exp(-Math.pow((t - 0.3) / 0.09, 2));
+    torso.push([t, p[1] + GI.jacket + bl, p[2] + GI.jacket + bl]);
+  }
+  const cut = SLEEVE_CUT[g.sleeves] || 0.5;
+  const n = b.neck;
+  return {
+    b, torso, cut,
+    neck: [[0, n * 1.3, n * 1.25], [0.45, n, n], [1, n * 0.92, n * 0.92]],
+    trap: [[0, b.trap + GI.jacket, b.trap + GI.jacket], [1, b.trap * 0.85 + GI.jacket, b.trap * 0.85 + GI.jacket]],
+    sleeveUp: clothProf(b.upper, 0, 1, GI.sleeve[0] + 0.5, GI.sleeve[0], GI.sleeve[1] + 0.5, GI.sleeve[1]),
+    sleeveShort: clothProf(b.upper, 0, 0.8, GI.sleeve[0] + 0.5, GI.sleeve[0] + GI.cuff * 0.6, GI.sleeve[1] + 0.5, GI.sleeve[1] + GI.cuff * 0.6),
+    sleeveFore: clothProf(b.fore, 0, cut, GI.sleeve[0] + 0.3, GI.sleeve[0] + GI.cuff, GI.sleeve[1] + 0.3, GI.sleeve[1] + GI.cuff),
+    shinLow: clothProf(b.shin, 0.5, 1, 0, 0),
+    pantsThigh: clothProf(b.thigh, 0, 1, GI.pants[0], GI.pants[0] + 0.3, GI.pants[1], GI.pants[1] + 0.3),
+    pantsShin: clothProf(b.shin, 0, GI.pantsCut, GI.pants[0] + 0.4, GI.pants[0] + GI.hem, GI.pants[1] + 0.4, GI.pants[1] + GI.hem),
+    fist: scaleProf([[0, 3.1, 2.9], [0.4, 3.8, 3.5], [1, 3.6, 3.1]], b.fist / 3.2),
+    hand: scaleProf([[0, 2.4, 2.0], [0.5, 2.4, 1.9], [0.85, 2.1, 1.6], [1, 1.7, 1.3]], b.fist / 3.2),
+    foot: scaleProf([[0, 2.5, 2.5], [0.3, 2.8, 2.1], [0.75, 2.1, 1.5], [1, 1.6, 1.15]], b.foot / 2.9),
+    hemLen: GI.hemLen * (g.length || 1),
+  };
+}
+// Where the belt and jacket skirt sit (shared by the renderer and the chain specs)
+function giFrame(look, rig) {
+  const k = rig.k, S = giShapes(look);
+  const len = rig.torso * k + 3 * k;
+  const tBelt = (GI.beltH * k + 3 * k) / len;
+  const p = profAt(S.torso, tBelt);
+  return { beltH: GI.beltH * k, wF: p[1] * k, wB: p[2] * k, hemLen: S.hemLen * k };
+}
+
+// Tone ramps: [deep shadow, shadow, mid, light, highlight] + outline. Shadows shift cool
+// (indigo for cloth, warm red-brown for skin), lights shift warm.
+const RAMP_TINTS = {
+  skin: { lo2: '#3a1222', lo: '#82333a', hi: '#fff2dc', hi2: '#fffcf4', out: '#1e0a0e', a: [0.62, 0.4, 0.34, 0.6, 0.82] },
+  cloth: { lo2: '#0e0a24', lo: '#241a4c', hi: '#fff8ea', hi2: '#ffffff', out: '#08060f', a: [0.66, 0.4, 0.3, 0.55, 0.84] },
+};
+function toneRamp(hex, kind) {
+  const T = RAMP_TINTS[kind];
+  return {
+    hex,
+    t: [packHex(mixHex(hex, T.lo2, T.a[0])), packHex(mixHex(hex, T.lo, T.a[1])), packHex(hex), packHex(mixHex(hex, T.hi, T.a[2])), packHex(mixHex(hex, T.hi2, T.a[3]))],
+    out: packHex(mixHex(hex, T.out, T.a[4])),
+  };
+}
+const farHex = hex => mixHex(hex, '#1c1640', 0.16);   // limbs on the far side sit slightly in shadow
+
+// Resolve a look into the palette: ramps for the painted head + the material table for the body
 function buildLookPalette(look) {
   const P = {};
   const add = (name, hex) => { if (!hex) return; P[name] = makeRamp(hex); P[name + 'D'] = makeRamp(shade(hex, -0.22)); };
   add('skin', look.skin);
   add('hair', look.hair && look.hair.color);
   add('beard', look.beard && look.beard.color);
-  add('top', look.top.color);
-  add('trim', look.top.trim || shade(look.top.color, -0.3));
-  add('sleeve', look.arms.sleeveColor || look.top.color);
-  add('wraps', look.arms.wraps);
-  add('gauntlet', look.arms.gauntlet);
-  add('pants', look.legs.pants);
-  add('feet', look.legs.feetColor);
-  add('belt', look.belt);
-  add('sash', look.sash && look.sash.color);
   add('band', look.headband && look.headband.color);
-  add('pad', look.shoulderPad);
   P.eye = look.eyes;
   P.sclera = look.sclera;
   P.brow = look.brows || (look.hair && look.hair.style !== 'bald' ? shade(look.hair.color, -0.15) : shade(look.skin, -0.55));
   P.lips = look.lips || shade(look.skin, -0.35);
   P.mouth = '#3a1418';
-  P.necklace = look.necklace;
+  // body materials (index 0 = none)
+  const gi = look.gi || LOOK_DEFAULTS.gi;
+  const belt = typeof look.belt === 'string' ? { color: look.belt } : (look.belt || null);
+  P.M = [null]; P.mi = {};
+  const mat = (name, hex, kind) => {
+    P.mi[name] = P.M.length; P.M.push(toneRamp(hex, kind));
+    P.mi[name + 'D'] = P.M.length; P.M.push(toneRamp(farHex(hex), kind));
+  };
+  mat('skin', look.skin, 'skin');
+  mat('gi', gi.color, 'cloth');
+  mat('pants', gi.pants || gi.color, 'cloth');
+  mat('trim', gi.trim || shade(gi.color, -0.35), 'cloth');
+  mat('belt', belt ? belt.color : gi.color, 'cloth');
+  mat('wraps', look.wraps || '#eeeae0', 'cloth');
+  P.belt = belt;
+  P.S = giShapes(look);
   return P;
 }
+
+// tone from the light term (see layerFill): cloth reads matte, skin gets a sheen
+const toneCloth = lv => (lv > 0.8 ? 3 : lv > 0.36 ? 2 : lv > -0.12 ? 1 : 0);
+const toneSkin = lv => (lv > 0.9 ? 4 : lv > 0.62 ? 3 : lv > 0.24 ? 2 : lv > -0.15 ? 1 : 0);
 
 // ---- hair styles: { back(d), front(d), chains(R) } ---------------------------------
 const HAIR = {
@@ -261,13 +330,21 @@ function rasterHeadTexture(buf, hd, fw, up, R, tex) {
       const u = (lx - u0) / uw, v = (v0 - ly) / vh;
       if (u < 0 || u >= 1 || v < 0 || v >= 1) continue;
       const c = tex.data[Math.floor(v * tex.h) * tex.w + Math.floor(u * tex.w)];
-      if (c >>> 24 > 128) buf.data[j * buf.w + i] = buf.override ? buf.override.mid : c;
+      if (c >>> 24 > 128) { buf.data[j * buf.w + i] = buf.override ? buf.override.mid : c; buf.direct(j * buf.w + i); }
     }
   }
 }
 
+const v2 = {
+  lerp: (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t],
+  dir(a, b) { const x = b[0] - a[0], y = b[1] - a[1], l = Math.hypot(x, y) || 1; return [x / l, y / l]; },
+  add: (a, b, s = 1) => [a[0] + b[0] * s, a[1] + b[1] * s],
+};
+
 const Body = {
-  // secondary-motion chains (hair, headband tails, sash) implied by a look
+  _LI: Array.from({ length: 16 }, () => ({ ax: 0, ay: 0, r2: 0, joins: 0 })),
+
+  // secondary-motion chains implied by a look: hair, headband tails, belt tails, jacket hem
   chainSpecs(look, rig, headArt) {
     const k = rig.k, R = rig.headR * k;
     const out = [];
@@ -283,9 +360,14 @@ const Body = {
     }
     if (look.headband && look.headband.tails !== false)
       out.push({ kind: 'band', anchor: fromArt('band', (J, hp) => hp(-0.98, 0.42)), n: 4, seg: R * 0.5, r: [R * 0.17, R * 0.14], grav: 0.2, damp: 0.86, drift: 0.2 });
-    if (look.sash && look.sash.tails !== false) {
-      const hipR = BUILDS[look.build].torso[0][2] * k;
-      out.push({ kind: 'sash', anchor: (J, hp, at) => at(J.pelvis, -hipR + 1, 0), n: 5, seg: 4.2 * k, r: [1.8 * k, 1.1 * k], grav: 0.38, damp: 0.84, drift: 0.06 });
+    const G = giFrame(look, rig);
+    // jacket skirt corners: their hang (last point - anchor) shapes the skirt, so the hem lags and sways
+    out.push({ kind: 'hem', side: 1, anchor: (J, hp, at) => at(J.hip, G.wF, G.beltH), n: 3, seg: G.hemLen / 2, r: [0, 0], grav: 0.8, damp: 0.76, drift: 0.012 });
+    out.push({ kind: 'hem', side: -1, anchor: (J, hp, at) => at(J.hip, -G.wB, G.beltH), n: 3, seg: G.hemLen / 2, r: [0, 0], grav: 0.8, damp: 0.76, drift: 0.02 });
+    const belt = typeof look.belt === 'string' ? { color: look.belt } : look.belt;
+    if (belt && belt.tails !== false) {
+      out.push({ kind: 'belt', anchor: (J, hp, at) => at(J.hip, G.wF * 0.72, G.beltH - 0.3 * k), n: 4, seg: 2.5 * k, r: [1.25 * k, 1.1 * k], grav: 0.36, damp: 0.84, drift: 0.02 });
+      out.push({ kind: 'belt', anchor: (J, hp, at) => at(J.hip, G.wF * 0.6, G.beltH - 0.3 * k), n: 4, seg: 2.9 * k, r: [1.2 * k, 1.05 * k], grav: 0.38, damp: 0.86, drift: 0.04 });
     }
     return out;
   },
@@ -301,19 +383,22 @@ const Body = {
     const faceTex = look.face ? FaceLib.texture(look.face) : null;
     const def = opts.def || (f && f.def);
     const palIdx = opts.palIdx !== undefined ? opts.palIdx : (f ? f.palIdx : 0);
-    const build = BUILDS[look.build] || BUILDS.athleticM;
-    const d = { buf, J, look, P, R, k, hp, at, faceTex, build, td, pr, tl };
+    const S = P.S, build = S.b;
+    const chains = f ? f.chainsLocal() : (opts.chains || []);
+    const LI = this._LI;
+    for (const l of LI) { l.joins = 0; l.r2 = 0; }
+    const d = { buf, J, look, P, R, k, hp, at, faceTex, build, S, td, pr, tl, chains, LI, mi: P.mi };
     const portrait = !!opts.portrait;
     const painted = def && def.head && !faceTex;
     const hair = HAIR[look.hair ? look.hair.style : 'none'] || HAIR.none;
     const hideHair = look.face && look.face.hideHair && faceTex;
     const expr = opts.expr || (f ? f.expression() : 'neutral');
 
-    // 1. chains behind the body
-    const chains = f ? f.chainsLocal() : (opts.chains || []);
+    // 1. hair / headband chains behind the body (direct pixels)
+    buf.curLayer = 0;
     for (const c of chains) {
-      if (!c.pts) continue;
-      const ramp = c.spec.kind === 'band' ? P.band : c.spec.kind === 'sash' ? P.sash : P.hair;
+      if (!c.pts || (c.spec.kind !== 'band' && c.spec.kind !== 'hair')) continue;
+      const ramp = c.spec.kind === 'band' ? P.band : P.hair;
       if (!ramp || (hideHair && c.spec.kind === 'hair')) continue;
       const prims = [];
       const n = c.pts.length;
@@ -325,18 +410,18 @@ const Body = {
     }
     if (!painted && !hideHair && hair.back) hair.back(d);
 
-    // 2. far limbs (darker)
+    // 2. far limbs, near leg
     if (!portrait) {
-      this.arm(d, J.shF, J.elF, J.haF, 'D', J.pose.openF, J.pose.eF);
-      this.leg(d, J.hipF, J.knF, J.anF, J.toF, 'D', J.pose.kF);
+      this.arm(d, false);
+      this.leg(d, false);
+      this.leg(d, true);
     }
-    // 3. torso + near leg
+    // 3. neck, jacket, belt
+    this.neck(d);
     this.torso(d);
-    if (!portrait) this.leg(d, J.hipN, J.knN, J.anN, J.toN, '', J.pose.kN);
-    // 4. neck & head
-    const neckTop = hp(0.05, -0.55);
-    rasterShapes(buf, [{ limb: [J.neck[0] - td[0] * 2 * k, J.neck[1] - td[1] * 2 * k, neckTop[0], neckTop[1]],
-      prof: [[0, build.neck * 1.25, build.neck * 1.15], [0.5, build.neck, build.neck], [1, build.neck, build.neck]], scale: k, flip: -1, ramp: P.skin }]);
+    this.belt(d);
+    // 4. head
+    buf.curLayer = LY.head;
     if (painted) {
       const deg = Math.atan2(up[0], -up[1]) / DEG;
       rasterSprite(buf, HeadArt.get(def, palIdx, look, expr, deg), hd[0], hd[1]);
@@ -352,146 +437,242 @@ const Body = {
       if (!hideHair && hair.front) hair.front(d);
       if (look.headband) rasterGroup(buf, [[...hp(-0.98, 0.42), ...hp(0.96, 0.4), R * 0.14, R * 0.14, P.band]]);
     }
+    buf.curLayer = 0;
     // 5. near arm in front
-    if (!portrait) this.arm(d, J.shN, J.elN, J.haN, '', J.pose.openN, J.pose.eN);
-    if (look.shoulderPad) rasterShapes(buf, [{ cap: [J.shN[0], J.shN[1] - 1 * k, J.shN[0] - 1 * k, J.shN[1] + 1 * k, build.delt * 1.15 * k, build.delt * 1.05 * k], ramp: P.pad }]);
+    if (!portrait) this.arm(d, true);
+    // 6. colors + outlines for the whole figure
+    resolveLayers(buf, P.M, LI);
   },
 
-  // material for the torso surface at (t along spine, s across: -1 back .. +1 front)
-  torsoMaterial(d) {
-    const { look, P } = d;
-    const style = look.top.style;
-    const beltT = 0.16;
-    return (t, s) => {
-      if (t < beltT) return P.pants;
-      switch (style) {
-        case 'tank': return t > 0.9 && s > 0.15 ? P.skin : P.top;
-        case 'crop': return t > 0.46 ? (t > 0.9 && s > 0.15 ? P.skin : P.top) : P.skin;
-        case 'vest': return s < 0.12 ? P.top : P.skin;
-        case 'gi': return t > 0.7 && s > 0.3 && s < 0.3 + (t - 0.7) * 3 ? P.skin : P.top;
-        case 'tee': case 'sweater': {
-          if (t > 0.92 && s > 0.2) return P.skin;
-          if (look.top.stripes) for (const y of look.top.stripes) if (Math.abs(t - y) < 0.025) return P.trim;
-          return P.top;
-        }
-        case 'hoodie': return t > 0.93 && s > 0.3 ? P.skin : (t > 0.24 && t < 0.42 && s > 0.35 ? P.topD : P.top);
-        default: return P.skin;
-      }
-    };
+  neck(d) {
+    const { buf, J, k, S, hp, at, mi } = d;
+    layerBegin(buf);
+    const a = at(J.neck, 0, -3 * k), b = hp(0.05, -0.55);
+    fieldLimb(buf, a[0], a[1], b[0], b[1], S.neck, k, -1, 0, 0);
+    layerFill(buf, LY.neck, (id, t, s, lv) => mi.skin * 8 + toneSkin(lv));
   },
 
+  // jacket: torso + trapezius slopes + the skirt below the belt, one continuous piece of cloth
   torso(d) {
-    const { buf, J, look, P, k, at, build, td } = d;
-    const prof = build.torso;
-    const base = [J.hip[0] - td[0] * 3 * k, J.hip[1] - td[1] * 3 * k];
-    const top = [J.neck[0], J.neck[1]];
-    const mat = this.torsoMaterial(d);
-    const shoulderRamp = look.top.style === 'shirtless' ? P.skin : P.top;
-    const trap = build.trap * k;
-    rasterShapes(buf, [
-      { limb: [base[0], base[1], top[0], top[1]], prof, ramp: mat, flip: -1, scale: k },
-      { cap: [J.neck[0] - td[0] * 3 * k, J.neck[1] - td[1] * 3 * k, J.shF[0], J.shF[1], trap, trap * 0.9], ramp: shoulderRamp },
-      { cap: [J.neck[0] - td[0] * 3 * k, J.neck[1] - td[1] * 3 * k, J.shN[0], J.shN[1], trap, trap * 0.9], ramp: shoulderRamp },
-    ]);
-    if (look.top.style === 'hoodie') {
-      // the hood bunched on the upper back, behind the neck
-      rasterShapes(buf, [{ cap: [...at(J.neck, -trap * 1.0, -1.2 * k), ...at(J.neck, -trap * 0.5, 1.4 * k), trap * 1.05, trap * 0.85], ramp: P.topD }]);
-    }
-    // surface detail: muscle definition on bare skin, tank-top straps, folds
-    const len = Math.hypot(top[0] - base[0], top[1] - base[1]);
+    const { buf, J, k, S, td, at, mi, chains, look, P } = d;
+    const base = [J.hip[0] - td[0] * 3 * k, J.hip[1] - td[1] * 3 * k], top = J.neck;
+    const len = Math.hypot(top[0] - base[0], top[1] - base[1]) || 1;
+    const tBelt = (GI.beltH * k + 3 * k) / len;
     const pt = (t, s) => {
-      const p = profAt(prof, t);
-      const r = (s >= 0 ? p[1] : p[2]) * k;
+      const p = profAt(S.torso, t), r = (s >= 0 ? p[1] : p[2]) * k;
       return at([base[0] + td[0] * len * t, base[1] + td[1] * len * t], s * r, 0);
     };
-    const skinFront = look.top.style === 'vest' || look.top.style === 'shirtless';
-    const col = shade(look.skin, -0.32);
-    if (skinFront) {
-      featLine(d, pt(0.7, 0.25), pt(0.73, 0.95), 0.5, col);
-      for (const t of [0.34, 0.45, 0.56]) featLine(d, pt(t, 0.55), pt(t + 0.01, 0.85), 0.5, col);
-      featLine(d, pt(0.3, 0.72), pt(0.62, 0.72), 0.5, shade(look.skin, -0.18));
-    } else if (look.top.style === 'crop') {
-      for (const t of [0.26, 0.36]) featLine(d, pt(t, 0.55), pt(t + 0.01, 0.85), 0.5, col);
-    }
-    if (look.top.trim && (look.top.style === 'tank' || look.top.style === 'crop')) {
-      featLine(d, pt(0.9, 0.2), pt(0.93, 0.95), 0.5, look.top.trim);
-      featLine(d, pt(0.6, 0.98), pt(0.6, 0.3), 0.5, shade(look.top.color, -0.18));
-    }
-    if (look.top.style === 'hoodie') {
-      const tc = look.top.trim || shade(look.top.color, 0.5);
-      featLine(d, pt(0.92, 0.55), pt(0.74, 0.62), 0.5, tc);
-      featLine(d, pt(0.92, 0.8), pt(0.76, 0.86), 0.5, tc);
-      featLine(d, pt(0.43, 0.4), pt(0.43, 0.98), 0.5, shade(look.top.color, -0.35));
-    }
-    if (look.sash) {
-      const hipR = profAt(prof, 0.16);
-      rasterShapes(buf, [{ cap: [...pt(0.16, -1.05), ...pt(0.16, 1.05), 2.8 * k, 2.8 * k], ramp: P.sash }]);
-    } else if (look.belt) {
-      rasterShapes(buf, [{ cap: [...pt(0.16, -1.0), ...pt(0.16, 1.0), 1.5 * k, 1.5 * k], ramp: P.belt }]);
-    }
-    if (look.necklace) {
-      const c = packHex(look.necklace);
-      for (let i = 0; i < 6; i++) { const b = pt(0.86 - i * 0.025, 0.2 + i * 0.13); rasterPx(buf, b[0], b[1], c); }
-    }
-  },
-
-  arm(d, sh, el, ha, D, open, eSign) {
-    const { buf, look, P, k, build } = d;
-    const A = look.arms;
-    const ts = look.top.style;
-    const sleeve = A.sleeve || (ts === 'gi' || ts === 'hoodie' || ts === 'sweater' ? 'long' : ts === 'tee' ? 'short' : null);
-    const skin = P['skin' + D], sl = P['sleeve' + D];
-    const gear = A.gauntlet ? P['gauntlet' + D] : A.wraps ? P['wraps' + D] : null;
-    const flip = -(eSign || -1);
-    const upMat = sleeve === 'long' ? sl : sleeve === 'short' ? (t) => (t < 0.5 ? sl : skin) : skin;
-    const foreMat = (t) => {
-      if (A.gauntlet && t > 0.4) return gear;
-      if (A.wraps && t > 0.6) return gear;
-      if (sleeve === 'long' && t < 0.85) return sl;
-      return skin;
+    d.pt = pt; d.tBelt = tBelt;
+    // skirt corners hang from the belt line on their chains
+    const pb = profAt(S.torso, tBelt), wF = pb[1] * k, wB = pb[2] * k;
+    const hang = { 1: null, '-1': null };
+    for (const c of chains) if (c.spec.kind === 'hem' && c.pts) hang[c.spec.side] = [c.pts[c.pts.length - 1][0] - c.pts[0][0], c.pts[c.pts.length - 1][1] - c.pts[0][1]];
+    const hl = S.hemLen * k;
+    // keep each corner within a cone around the torso's "down" so the skirt never flips out like a fin
+    const cone = (h) => {
+      if (!h) return [-td[0] * hl, -td[1] * hl];
+      const l = Math.hypot(h[0], h[1]) || 1, dn = [-td[0], -td[1]];
+      const c = (h[0] * dn[0] + h[1] * dn[1]) / l, sn = (dn[0] * h[1] - dn[1] * h[0]) / l;
+      let a = Math.atan2(sn, c);
+      const lim = 0.42;
+      if (a > lim) a = lim; else if (a < -lim) a = -lim;
+      const L = Math.max(hl * 0.8, Math.min(hl, l)), ca = Math.cos(a), sa = Math.sin(a);
+      return [(dn[0] * ca - dn[1] * sa) * L, (dn[1] * ca + dn[0] * sa) * L];
     };
-    const ux = ha[0] - el[0], uy = ha[1] - el[1], ul = Math.hypot(ux, uy) || 1;
-    const dir = [ux / ul, uy / ul];
-    const fs = build.fist * k;
-    const sx = el[0] - sh[0], sy = el[1] - sh[1];
-    const deltEnd = [sh[0] + sx * 0.42, sh[1] + sy * 0.42];
-    const gScale = A.gauntlet ? 1.04 : 1;
-    const hand = open
-      ? { limb: [ha[0] - dir[0] * 0.5 * k, ha[1] - dir[1] * 0.5 * k, ha[0] + dir[0] * 5 * k, ha[1] + dir[1] * 5 * k], prof: [[0, 2.1, 1.7], [0.6, 2.0, 1.5], [1, 1.2, 1.0]], scale: k * fs / (2.5 * k), ramp: gear || skin, flip }
-      : { limb: [ha[0] - dir[0] * 1.4 * k, ha[1] - dir[1] * 1.4 * k, ha[0] + dir[0] * 2.4 * k, ha[1] + dir[1] * 2.4 * k], prof: [[0, 2.2, 2.2], [0.45, 2.9, 2.7], [1, 2.4, 2.0]], scale: k * gScale * fs / (2.5 * k), ramp: gear || skin, flip };
-    rasterShapes(buf, [
-      { limb: [sh[0], sh[1], el[0], el[1]], prof: build.upper, ramp: upMat, flip, scale: k },
-      { limb: [el[0], el[1], ha[0], ha[1]], prof: A.gauntlet ? build.fore.map(([t, a, b]) => [t, t > 0.4 ? a * 1.06 : a, t > 0.4 ? b * 1.06 : b]) : build.fore, ramp: foreMat, flip, scale: k },
-      { limb: [sh[0] - sx * 0.08, sh[1] - sy * 0.08, deltEnd[0], deltEnd[1]], prof: [[0, build.delt * 0.95, build.delt], [0.45, build.delt * 1.05, build.delt * 1.02], [1, build.upper[1][1] * 0.95, build.upper[1][2] * 0.9]], ramp: sleeve ? sl : skin, flip, scale: k },
-      hand,
-    ]);
+    const hF = cone(hang[1]), hB = cone(hang[-1]);
+    const cF = at(J.hip, wF, GI.beltH * k), cB = at(J.hip, -wB, GI.beltH * k);
+    const bF = at(J.hip, wF, GI.beltH * k + 2 * k), bB = at(J.hip, -wB, GI.beltH * k + 2 * k);
+    const eF = v2.add(v2.add(cF, hF), d.pr, 1.4 * k), eB = v2.add(v2.add(cB, hB), d.pr, -1.8 * k);
+    const skirt = [bB[0], bB[1], bF[0], bF[1], eF[0], eF[1], eB[0], eB[1]];
+    const mid = v2.lerp(cB, cF, 0.5), midE = v2.lerp(eB, eF, 0.5);
+
+    layerBegin(buf);
+    fieldLimb(buf, base[0], base[1], top[0], top[1], S.torso, k, -1, 0, 0);
+    const nb = at(J.neck, 0, -2.6 * k);
+    fieldLimb(buf, nb[0], nb[1], J.shF[0], J.shF[1], S.trap, k, 1, 1, 2.4 * k);
+    fieldLimb(buf, nb[0], nb[1], J.shN[0], J.shN[1], S.trap, k, 1, 2, 2.4 * k);
+    fieldPoly(buf, skirt, 3, 1.2 * k, { thick: 3.5 * k, axis: [mid[0], mid[1], midE[0], midE[1]], half: (wF + wB) / 2 });
+    const giM = mi.gi;
+    layerFill(buf, LY.torso, (id, t, s, lv) => giM * 8 + toneCloth(lv));
+    const L = LY.torso;
+    // crossed lapels with the chest showing in the V
+    const V = [...pt(0.97, -0.1), ...pt(0.97, 1.04), ...pt(0.42, 0.62)];
+    paintPoly(buf, L, V, mi.skin);
+    const l1a = pt(0.94, -0.2), l1b = pt(0.41, 0.62);
+    paintLine(buf, L, l1a[0], l1a[1], l1b[0], l1b[1], mi.trim, 0);
+    paintLine(buf, L, l1a[0] - td[0], l1a[1] - td[1], l1b[0] - td[0], l1b[1] - td[1], mi.trim, 0);
+    // jacket front edge, down past the belt to the hem
+    const e1 = pt(tBelt, 0.86), e2 = v2.lerp(eB, eF, 0.82);
+    paintLine(buf, L, l1b[0], l1b[1], e1[0], e1[1], mi.trim, 0);
+    paintLine(buf, L, e1[0], e1[1], e2[0], e2[1], mi.trim, 0);
+    // pec line inside the V
+    const p1 = pt(0.7, 0.3), p2 = pt(0.66, 0.8);
+    paintLine(buf, L, p1[0], p1[1], p2[0], p2[1], -1, -1, mi.skin);
+    // cloth folds
+    const fold = (a, b, dt = -1) => paintLine(buf, L, a[0], a[1], b[0], b[1], -1, dt, giM);
+    fold(pt(tBelt + 0.05, 0.32), pt(0.5, -0.32));
+    fold(pt(tBelt + 0.05, 0.6), pt(0.43, 0.22));
+    fold(pt(0.6, -0.5), pt(0.86, -0.82));
+    fold(pt(tBelt + 0.03, -0.3), pt(0.34, -0.7));
+    fold(v2.lerp(cB, cF, 0.38), v2.lerp(eB, eF, 0.3));
+    fold(v2.lerp(cB, cF, 0.62), v2.lerp(eB, eF, 0.58));
   },
 
-  leg(d, hip, kn, an, to, D, kSign) {
-    const { buf, look, P, k, build } = d;
-    const Lg = look.legs;
-    const baggy = Lg.style === 'baggy';
-    const pants = P['pants' + D];
-    const lower = Lg.feet === 'bare' || Lg.feet === 'shoes' ? P['skin' + D] : (P['feet' + D] || P['skin' + D]);
-    const cutT = Lg.feet === 'boots' ? 0.45 : Lg.feet === 'wraps' ? 0.7 : baggy ? 0.84 : 0.9;
-    const flip = kSign || 1;
-    const thighProf = baggy ? scaleProf(build.thigh, 1.07, 1.05) : build.thigh;
-    const shinProf = build.shin.map(([t, a, b]) => {
-      const bag = baggy && t < cutT ? 1.1 + t * 0.12 : t < cutT ? 1.02 : 1;
-      return [t, a * bag, b * (baggy && t < cutT ? 1.06 + t * 0.1 : 1)];
-    });
-    const fdx = to[0] - an[0], fdy = to[1] - an[1], fl = Math.hypot(fdx, fdy) || 1;
-    const fdir = [fdx / fl, fdy / fl];
-    const fs = build.foot / 2.3;
-    rasterShapes(buf, [
-      { limb: [hip[0], hip[1], kn[0], kn[1]], prof: thighProf, ramp: pants, flip, scale: k },
-      { limb: [kn[0], kn[1], an[0], an[1]], prof: shinProf, ramp: (t) => (t < cutT ? pants : lower), flip, scale: k },
-      { limb: [an[0] - fdir[0] * 1.6 * k, an[1] - fdir[1] * 1.6 * k, to[0] + fdir[0] * 0.8 * k, to[1] + fdir[1] * 0.8 * k],
-        prof: [[0, 2.3, 2.4], [0.3, 2.5, 2.1], [0.75, 1.9, 1.3], [1, 1.4, 1.0]], ramp: P['feet' + D] || P['skin' + D], flip: 1, scale: k * fs },
-    ]);
-    if (baggy) {
-      const m = [lerp(hip[0], kn[0], 0.6), lerp(hip[1], kn[1], 0.6)];
-      featLine(d, m, [lerp(kn[0], an[0], 0.15), lerp(kn[1], an[1], 0.15)], 0.5, shade(look.legs.pants, -0.3));
+  belt(d) {
+    const { buf, k, mi, chains, P } = d;
+    if (!P.belt) return;
+    const t = d.tBelt;
+    const a = d.pt(t, -1.06), b = d.pt(t, 1.06), kn = d.pt(t, 0.76);
+    const bandR = 1.45;
+    layerBegin(buf);
+    fieldLimb(buf, a[0], a[1], b[0], b[1], [[0, bandR, bandR], [1, bandR, bandR]], k, 1, 0, 0);
+    fieldLimb(buf, kn[0], kn[1], kn[0], kn[1] + 0.01, [[0, 1.9, 1.9], [1, 1.9, 1.9]], k, 1, 1, 0.5 * k);
+    layerFill(buf, LY.belt, (id, tt, s, lv) => mi.belt * 8 + (id === 1 ? Math.max(1, toneCloth(lv)) : toneCloth(lv)));
+    // tails, hanging in front of the jacket
+    layerBegin(buf);
+    let any = false, id = 0;
+    for (const c of chains) {
+      if (c.spec.kind !== 'belt' || !c.pts) continue;
+      any = true;
+      const n = c.pts.length;
+      for (let i = 0; i < n - 1; i++) {
+        const r0 = lerp(c.spec.r[0], c.spec.r[1], i / (n - 1)), r1 = lerp(c.spec.r[0], c.spec.r[1], (i + 1) / (n - 1));
+        fieldLimb(buf, c.pts[i][0], c.pts[i][1], c.pts[i + 1][0], c.pts[i + 1][1], [[0, r0, r0], [1, r1, r1]], 1, 1, id, 0.6 * k, i === n - 2 ? { cutB: true } : null);
+      }
+      id++;
+    }
+    if (any) layerFill(buf, LY.tails, (i, tt, s, lv) => mi.belt * 8 + toneCloth(lv));
+  },
+
+  arm(d, near) {
+    const { buf, J, look, k, S, mi, LI } = d;
+    const sh = near ? J.shN : J.shF, el = near ? J.elN : J.elF, ha = near ? J.haN : J.haF;
+    const open = near ? J.pose.openN : J.pose.openF, eS = near ? J.pose.eN : J.pose.eF;
+    const D = near ? '' : 'D';
+    const LS = near ? LY.nearArm : LY.farArm, LC = near ? LY.nearSleeve : LY.farSleeve;
+    const flip = -(eS || -1);
+    const sl = look.gi.sleeves || 'mid';
+    const bareUpper = sl === 'none' || sl === 'short';
+    const dir = v2.dir(el, ha);
+    const skin = mi['skin' + D], wraps = mi['wraps' + D];
+    // anatomy: (upper arm), forearm and a big fist or blade hand, one smooth piece
+    layerBegin(buf);
+    if (bareUpper) fieldLimb(buf, sh[0], sh[1], el[0], el[1], S.b.upper, k, flip, 0, 0);
+    fieldLimb(buf, el[0], el[1], ha[0], ha[1], S.b.fore, k, flip, 1, 1.4 * k);
+    const ha0 = v2.add(ha, dir, open ? -0.4 * k : 0.6 * k), ha1 = v2.add(ha, dir, open ? 3.8 * k : 3.4 * k);
+    fieldLimb(buf, ha0[0], ha0[1], ha1[0], ha1[1], open ? S.hand : S.fist, k, flip, 2, 0, open ? null : { cutB: true });
+    const n = [dir[1] * flip, -dir[0] * flip];   // toward the thumb side
+    const wr = !!look.wraps;
+    layerFill(buf, LS, (id, t, s, lv) => ((wr && (id >= 2 || (id === 1 && t > 0.86))) ? wraps : skin) * 8 + toneSkin(lv));
+    const hm = wr ? wraps : skin;
+    if (!open) {   // wrist crease, knuckles, and the thumb folded across the fingers
+      const c = v2.lerp(ha0, ha1, 0.6), r = S.fist[1][1] * k;
+      const w0 = v2.add(ha0, n, r * 0.9), w1 = v2.add(ha0, n, -r * 0.9);
+      paintLine(buf, LS, w0[0], w0[1], w1[0], w1[1], -1, -1, hm);
+      paintLine(buf, LS, c[0] + n[0] * r * 0.9, c[1] + n[1] * r * 0.9, c[0] - n[0] * r * 0.3, c[1] - n[1] * r * 0.3, -1, -1, hm);
+      const t0 = v2.add(v2.lerp(ha0, ha1, 0.25), n, r * 0.55), t1 = v2.add(v2.lerp(ha0, ha1, 0.75), n, r * 0.45);
+      paintLine(buf, LS, t0[0], t0[1], t1[0], t1[1], -1, -1, hm);
+    } else {      // wrist crease, fingers held together
+      const r = S.hand[0][1] * k, w0 = v2.add(ha0, n, r * 0.9), w1 = v2.add(ha0, n, -r * 0.8);
+      paintLine(buf, LS, w0[0], w0[1], w1[0], w1[1], -1, -1, hm);
+      const f0 = v2.add(v2.lerp(ha0, ha1, 0.45), n, -0.2 * k), f1 = v2.add(v2.lerp(ha0, ha1, 0.95), n, -0.1 * k);
+      paintLine(buf, LS, f0[0], f0[1], f1[0], f1[1], -1, -1, hm);
+    }
+    if (bareUpper) {   // muscle definition: deltoid cap and the biceps/triceps split
+      const ua = v2.dir(sh, el), un = [ua[1] * flip, -ua[0] * flip], ur = S.b.upper[1][1] * k;
+      const p0 = v2.add(v2.lerp(sh, el, 0.12), un, ur * 0.85), p1 = v2.add(v2.lerp(sh, el, 0.42), un, -ur * 0.3);
+      paintLine(buf, LS, p0[0], p0[1], p1[0], p1[1], -1, -1, skin);
+      const q0 = v2.add(v2.lerp(sh, el, 0.45), un, -ur * 0.15), q1 = v2.add(v2.lerp(sh, el, 0.82), un, -ur * 0.1);
+      paintLine(buf, LS, q0[0], q0[1], q1[0], q1[1], -1, -1, skin);
+      const li = LI[LS];
+      li.ax = sh[0]; li.ay = sh[1]; li.r2 = Math.pow(S.b.upper[0][1] * k * 1.6, 2); li.joins = LBIT(LY.torso) | LBIT(LY.neck);
+    }
+    if (sl === 'none') return;
+    // sleeve: loose cloth over the arm, sagging toward the ground, cut flat at the cuff
+    layerBegin(buf);
+    const top = v2.add(sh, v2.dir(el, sh), 1.2 * k);
+    let cuffLen;
+    if (sl === 'short') {
+      const e = v2.lerp(sh, el, 0.8);
+      fieldLimb(buf, top[0], top[1], e[0], e[1], S.sleeveShort, k, flip, 0, 0, { cutB: true, sag: 0.8 * k });
+      cuffLen = Math.hypot(e[0] - top[0], e[1] - top[1]);
+    } else {
+      fieldLimb(buf, top[0], top[1], el[0], el[1], S.sleeveUp, k, flip, 0, 0, { sag: 0.9 * k });
+      const e = v2.lerp(el, ha, S.cut);
+      fieldLimb(buf, el[0], el[1], e[0], e[1], S.sleeveFore, k, flip, 1, 2.2 * k, { cutB: true, sag: 1.3 * k });
+      cuffLen = Math.hypot(e[0] - el[0], e[1] - el[1]);
+    }
+    const cuffT = 1 - (1.5 * k) / (cuffLen || 1), cuffId = sl === 'short' ? 0 : 1;
+    const giM = mi['gi' + D], trim = mi['trim' + D];
+    layerFill(buf, LC, (id, t, s, lv) => (id === cuffId && t > cuffT ? trim : giM) * 8 + toneCloth(lv));
+    // folds: creases on the inside of the elbow when it bends, one down the upper sleeve
+    const u1 = v2.dir(el, sh), u2 = v2.dir(el, ha);
+    const bend = u1[0] * u2[0] + u1[1] * u2[1];   // cos of the elbow angle (1 = folded)
+    const inner = v2.dir([0, 0], [u1[0] + u2[0], u1[1] + u2[1]]);
+    if (bend > -0.7) {
+      const o = v2.add(el, inner, 1.2 * k);
+      const a1 = v2.add(v2.add(el, u1, 5 * k), inner, 2.2 * k), a2 = v2.add(v2.add(el, u2, 4 * k), inner, 2.2 * k);
+      paintLine(buf, LC, o[0], o[1], a1[0], a1[1], -1, -1, giM);
+      paintLine(buf, LC, o[0], o[1], a2[0], a2[1], -1, -1, giM);
+    }
+    const f0 = v2.lerp(sh, el, 0.35), f1 = v2.lerp(sh, el, 0.75);
+    const nn = [-u1[1] * flip * 2 * k, u1[0] * flip * 2 * k];
+    paintLine(buf, LC, f0[0] + nn[0], f0[1] + nn[1], f1[0] - nn[0], f1[1] - nn[1], -1, -1, giM);
+    const li = LI[LC];
+    li.ax = sh[0]; li.ay = sh[1]; li.r2 = Math.pow(S.sleeveUp[0][1] * k * 1.5, 2); li.joins = LBIT(LY.torso) | LBIT(LY.neck);
+  },
+
+  leg(d, near) {
+    const { buf, J, k, S, mi, LI } = d;
+    const hip = near ? J.hipN : J.hipF, kn = near ? J.knN : J.knF, an = near ? J.anN : J.anF, to = near ? J.toN : J.toF;
+    const kS = near ? J.pose.kN : J.pose.kF;
+    const D = near ? '' : 'D';
+    const LS = near ? LY.nearLeg : LY.farLeg, LP = near ? LY.nearPants : LY.farPants;
+    const flip = kS || 1;
+    const fdir = v2.dir(an, to), fup = [fdir[1], -fdir[0]];
+    const sole = S.foot[1][2] * k * 0.95;
+    const anV = v2.add(an, fup, sole * 0.9);
+    // anatomy: shin and a big bare foot (sole resting on the ankle line)
+    layerBegin(buf);
+    const sk = v2.lerp(kn, anV, 0.5);   // the upper shin is always inside the trouser leg
+    fieldLimb(buf, sk[0], sk[1], anV[0], anV[1], S.shinLow, k, flip, 0, 0, { cutA: true });
+    const f0 = v2.add(v2.add(an, fup, sole), fdir, -2.0 * k), f1 = v2.add(v2.add(to, fup, sole), fdir, 1.3 * k);
+    fieldLimb(buf, f0[0], f0[1], f1[0], f1[1], S.foot, k, 1, 1, 1.2 * k);
+    const skin = mi['skin' + D];
+    layerFill(buf, LS, (id, t, s, lv) => skin * 8 + toneSkin(lv));
+    const tc = v2.lerp(f0, f1, 0.82);
+    paintLine(buf, LS, tc[0], tc[1], tc[0] + fup[0] * 2 * k, tc[1] + fup[1] * 2 * k, -1, -1);
+    // trouser leg: wide, hanging, ends above the ankle
+    layerBegin(buf);
+    const th0 = v2.add(hip, v2.dir(kn, hip), 1.5 * k);
+    fieldLimb(buf, th0[0], th0[1], kn[0], kn[1], S.pantsThigh, k, flip, 0, 0, { sag: 1.4 * k });
+    const hem = v2.lerp(kn, anV, GI.pantsCut);
+    fieldLimb(buf, kn[0], kn[1], hem[0], hem[1], S.pantsShin, k, flip, 1, 2.6 * k, { cutB: true, sag: 1.0 * k });
+    if (!near) {   // the low crotch of gi trousers: cloth webbing between the thighs
+      const top = d.at(J.hip, 0, 1.5 * k), a = v2.lerp(J.hipF, J.knF, 0.42), b = v2.lerp(J.hipN, J.knN, 0.42);
+      fieldPoly(buf, [top[0], top[1], a[0], a[1], b[0], b[1]], 2, 2.2 * k, { thick: 3 * k });
+    }
+    const pants = mi['pants' + D];
+    const shinLen = Math.hypot(hem[0] - kn[0], hem[1] - kn[1]) || 1, hemT = 1 - (1.1 * k) / shinLen;
+    layerFill(buf, LP, (id, t, s, lv) => pants * 8 + Math.max(0, toneCloth(lv) - (id === 1 && t > hemT ? 1 : 0)));
+    // folds: creases behind a bent knee, one down the thigh, one down the shin
+    const u1 = v2.dir(kn, hip), u2 = v2.dir(kn, an);
+    const bend = u1[0] * u2[0] + u1[1] * u2[1];
+    const inner = v2.dir([0, 0], [u1[0] + u2[0], u1[1] + u2[1]]);
+    if (bend > -0.8) {
+      const o = v2.add(kn, inner, 1.5 * k);
+      const a1 = v2.add(v2.add(kn, u1, 6 * k), inner, 3 * k), a2 = v2.add(v2.add(kn, u2, 5 * k), inner, 3 * k);
+      paintLine(buf, LP, o[0], o[1], a1[0], a1[1], -1, -1, pants);
+      paintLine(buf, LP, o[0], o[1], a2[0], a2[1], -1, -1, pants);
+    }
+    const n1 = [-u1[1] * flip, u1[0] * flip];
+    const g0 = v2.add(v2.lerp(hip, kn, 0.3), n1, -2.5 * k), g1 = v2.add(v2.lerp(hip, kn, 0.8), n1, 1.5 * k);
+    paintLine(buf, LP, g0[0], g0[1], g1[0], g1[1], -1, -1, pants);
+    const s0 = v2.add(v2.lerp(kn, hem, 0.25), n1, 1.5 * k), s1 = v2.add(v2.lerp(kn, hem, 0.9), n1, 2.4 * k);
+    paintLine(buf, LP, s0[0], s0[1], s1[0], s1[1], -1, -1, pants);
+    if (near) {   // the near thigh flows out of the crotch without a seam
+      const li = LI[LP];
+      li.ax = J.hip[0]; li.ay = J.hip[1] + 2 * k; li.r2 = Math.pow(6 * k, 2); li.joins = LBIT(LY.farPants);
     }
   },
 };

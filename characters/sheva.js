@@ -33,13 +33,13 @@ defineCharacter({
     hair: { style: 'short', color: '#6e4a2e' },
     beard: { style: 'short', color: '#b88a6c' },
     build: 'leanM',
-    top: { style: 'hoodie', color: '#f2c12e', trim: '#1b1b1d' },
-    legs: { r: [5.2, 4.2, 4.2, 3.2], pants: '#1d1f22', style: 'fitted', feet: 'shoes', feetColor: '#f2c12e' },
-    belt: null,
+    // yellow gi with black lapels and a black belt
+    gi: { color: '#f2c22e', trim: '#1b1b1d', sleeves: 'mid' },
+    belt: { color: '#1b1b1d' },
   },
-  // mirror-match palette: his real-life black hoodie with yellow details
+  // mirror-match palette: black gi with yellow lapels and belt
   altLooks: [
-    { top: { color: '#202124', trim: '#ffd23a' }, legs: { pants: '#3a3524', feetColor: '#1b1b1d' } },
+    { gi: { color: '#26272a', trim: '#ffd23a' }, belt: { color: '#ffd23a' } },
   ],
 
   stance: { hip: [0, -41], lean: 9, head: -6, hN: [13, 2], hF: [19, 2], fN: [-14, 0], fF: [13, 0] },
