@@ -13,7 +13,7 @@
 
 ## Overview
 
-CC Fighter is a best-of-three versus fighting game with single-player matches against a CPU opponent, a training mode, and local two-player matches on a single keyboard. Each fighter has a skeletal rig that drives movement and hit detection. Sheva has a complete set of arcade-style sprite drawings, from his opening stance through his ultimate and victory. The other fighters use the cloth-gi rig renderer. All sound effects and music are synthesized at runtime.
+CC Fighter is a best-of-three versus fighting game with single-player matches against a CPU opponent, a training mode, and local two-player matches on a single keyboard. Each fighter has a skeletal rig that drives movement and hit detection. All eight fighters use full-body sprite drawings for every animation, from the opening stance through the ultimate and victory. All sound effects and music are synthesized at runtime.
 
 ## Getting started
 
@@ -73,6 +73,7 @@ cc-fighter/
 ├── index.html          Entry point
 ├── assets/             Logos and static images
 ├── characters/         Character definitions (one data file per character)
+├── sprites/            Embedded fighter animation banks
 ├── faces/              Embedded portrait data
 ├── js/
 │   ├── engine/         Generic systems: rasterizer, skeleton/IK, input, audio, effects
@@ -98,13 +99,20 @@ The game uses plain JavaScript loaded through `<script>` tags. There is no build
 
 Characters are pure data files; adding one requires no engine changes. See [`docs/ADDING_A_CHARACTER.md`](docs/ADDING_A_CHARACTER.md).
 
-### Sheva artwork
+### Fighter sprites
 
-Sheva uses full-figure cels with a drawn face during fights. The HUD and character select show his original photo in Photo portrait mode. His gameplay joints still drive hit detection and position the art. Both costumes use the same indexed drawings. Whole-body turns rotate around the hip so throws, rolls and aerial flips track the collision pose.
+Each fighter has a full-body sprite bank in `sprites/`. A clip maps game ticks to drawings. The rig still supplies the hitboxes and the hip pivot for movement, throws and spins. Both costumes share the drawings. The game writes them into the fighter’s pixel buffer, which also supplies flashes and afterimages. The VS screen decodes both selected costumes before the match. Photo portraits use the fighter’s original image.
 
-To review all animations, run `node tools/sprite-review.js sheva out/sheva/review` and open `out/sheva/review/index.html`. Each clip plays on the game clock and links to a guide comparison. Pause and advance one tick to inspect a strike. The gallery reads the same embedded data as the game.
+To draw or revise a fighter, export his poses, paint the sheets, pack the bank and open the review gallery. Substitute the fighter’s ID for `mila`.
 
-To revise the drawings, run `node tools/sprite-sheets.js sheva out/sheva/full`. This samples the game's animation definitions, creates six-pose guides and writes the mapping from game ticks to drawings. Paint six separate full-body cels per sheet against those poses, save each sheet as `art-N.png` beside `guide-N.png`, then run `node tools/pack-sprites.js sheva out/sheva/full sprites/sheva.js`. Keep the guides and raw sheets in the ignored `out/` directory. The checked-in sprite data loads directly from disk.
+```sh
+node tools/sprite-sheets.js mila out/mila/full 4 3
+# Save a model sheet and paint each guide-N.png as art-N.png.
+node tools/pack-sprites.js mila out/mila/full sprites/mila.js
+node tools/sprite-review.js mila out/mila/review
+```
+
+Register the bank in `index.html` before running the gallery exporter. Open `out/mila/review/index.html` to play every clip, step through individual ticks and compare the drawings with their guides. The embedded bank works directly from disk. Keep the guides, source paintings and review captures under `out/`.
 
 ## Contributing
 

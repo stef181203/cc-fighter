@@ -1,8 +1,6 @@
 # Adding a character
 
-A fighter is **one data file** in `characters/` plus one `<script>` line in `index.html`.
-No engine code changes are needed. Everything you leave out falls back to defaults
-(`js/game/characters.js`, `js/game/body.js`).
+A finished fighter has a definition in `characters/`, full-body drawings in an embedded bank under `sprites/`, and a portrait. Register the definition and the bank with script tags in `index.html`, following the existing roster order.
 
 ```js
 defineCharacter({
@@ -65,7 +63,17 @@ Every fighter is drawn as an arcade karate fighter in a gi. The look is pure dat
 different in value (a light gi against a dark one), not just a shade off. Fighters on the same team (Dare and Costa,
 INDIGO) are told apart by shade, trim, belt and sleeves.
 
-## How bodies are drawn
+## Draw the animation set
+
+1. Finish the stance, rig, moves and cinematics. Export the actual poses with `node tools/sprite-sheets.js mila out/mila/full 4 3`. The last two arguments set the columns and rows on each drawing sheet.
+2. Draw a model sheet first. Match the cast’s scale, dark outline and upper-left lighting. Use the fighter’s costume, skin, hair and accessory data. Include the head in each full-body drawing. Keep the original photo for portrait mode.
+3. Paint every pose using the model and its matching guide. Match the hands, feet, hip, facing and cloth details. Give each cel clear margins on transparency. Preserve the guide order and save each sheet as `art-N.png` next to `guide-N.png`.
+4. Pack with `node tools/pack-sprites.js mila out/mila/full sprites/mila.js`. Add the bank’s script tag after `js/game/sprites.js`. The game uses the same joint positions and move timing for both costumes. Palette entries 2–5 are the gi and 6–9 the trim. New banks also reserve 16–19 for the belt and 20–23 for optional wrist wraps.
+5. Build the gallery with `node tools/sprite-review.js mila out/mila/review`. Open its index and inspect the guides, active strikes, walking loops, floor contact and rotating poses. Check both facings against another sprite fighter. Capture a throw, ultimate, flash and mirror match, then verify the select screen, VS screen, intro, victory and original HUD portrait. Run `node tools/test.js` and `node tools/sim.js`.
+
+Commit the packed bank and its registration. Keep the raw sheets and review output in the ignored `out/` directory.
+
+## How the pose guides are drawn
 `js/game/body.js` draws the solved skeleton as a few smooth-skinned layers, back to front: far arm, far sleeve, far leg,
 far trouser leg, near leg, near trouser leg, neck, jacket (torso, shoulders and skirt), belt, belt tails, head, near arm,
 near sleeve. Each layer is one continuous distance field (its limbs merged with a smooth minimum, see "Skinned layers"
@@ -84,10 +92,9 @@ The gi cut (how far cloth stands off the body, belt height, skirt length) is set
   muscle profiles for torso, upper arm, forearm, thigh and shin; `bigM` adds a belly. Add new builds there.
 - Hitboxes are defined against the skeleton's joints, so the body can be drawn heavier without changing gameplay.
 
-## Sculpted head (recommended)
+## Sculpted head for rig previews
 Add `head3d` to the character: a 3D head sculpt that is ray-marched into pixel art (`js/game/head3d.js`).
-Proportions are anatomical by construction, so faces never look deformed, and portraits are rendered
-at full resolution instead of being upscaled. Example:
+Use these features as references for the face on the model sheet.
 ```js
 head3d: { sex: 'f', size: 20, hair: 'ponytail', headband: true,
           jaw: 0.86, chin: 0.85, cheek: 1.05, brow: 0.5, nose: 0.82, lips: 1.15,
@@ -98,20 +105,20 @@ Options: `hair` none/ponytail/short/long/curly/slick, `hairline` (higher = reced
 shape multipliers `jaw chin cheek brow nose lips neck` (~0.8 to 1.4), `size` = pixels per head unit in-game.
 Colors come from the look (skin, hair, beard, eyes, headband). Preview quickly with `node tools/preview.js heads out.png 6`.
 
-## Painted head (alternative)
+## Painted head for rig previews
 Add `head: { pivot, anchors, rows, patches }` to the character. `rows` is pixel art, one letter per pixel,
 facing right in 3/4 view (see the legend at the top of `js/game/heads.js`).
 Colors come from the look's palette, so alternate costumes recolor automatically. `patches` repaint small
 areas for expressions (`angry`, `pain`, `ko`, `happy`). `pivot` is the skull center; `anchors` place the
 ponytail / headband tails / topknot. Preview with:
 `node tools/preview.js heads out.png 8` and `node tools/preview.js poses out.png <id> idle:0,H:8 4`.
-Portraits (HUD, select, cut-in) are generated from the painted head automatically.
+In pixel-art portrait mode, the game crops the face from the idle sprite.
 
 ## Photo faces
 1. `node tools/add_face.js path/to/photo.jpg mila` (resized to 256px and embedded in `faces/faces.js`)
-2. Portraits only (recommended, keeps the sculpted head in-game): `photo: { id: 'mila', crop: [x, y, w, h] }` on the character.
+2. Set the photo and crop with `photo: { id: 'mila', crop: [x, y, w, h] }` on the character.
    `crop` is a square in pixels of the resized image (max 256px). Players can switch to pixel-art portraits in Options.
-3. Or map the photo onto the in-game head too: in the look, `face: { id: 'mila', hideHair: true }`.
+3. For a legacy rig preview, the look can map a photo onto the head with `face: { id: 'mila', hideHair: true }`.
 
 ## Moves
 Slots the input system understands:

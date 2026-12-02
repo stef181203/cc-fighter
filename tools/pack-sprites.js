@@ -85,12 +85,20 @@ function paletteIndex(r, g, b, rgb, x, y, points) {
   const violetPaint = b > r*1.21 && b > g*1.35;
   const lapels = near(points[0], 16, 23);
   const violetGi = indigo && violetPaint && !wrist && (!lapels || b<115);
+  // Dark green trouser folds and lapels can have the same painted hue.
+  // Reserve the trim ramp for the narrow strip between neck and belt.
+  const greenGi = gg > gr*1.6 && gg > gb*1.6 && g > r*1.2 && g > b*1.15;
+  const torsoY = points[2][1] - points[0][1];
+  const along = torsoY ? (y-points[0][1])/torsoY : -1;
+  const lapelX = points[0][0] + along*(points[2][0]-points[0][0]);
+  const greenLapel = along >= 0 && along < 0.94 && Math.abs(x-lapelX) < 6 && g < 103;
   const face = head && warmSkin;
   const skin = warmSkin && (face || wrist || near(points[3], 14, 13) ||
     near(points[5], 14, 13) || near(points[9], 15, 10) || near(points[12], 15, 10));
   if (Math.max(r,g,b) < 27) return 1;
   let best=1,distance=Infinity;
   for (let i=1;i<rgb.length;i++) {
+    if (greenGi && (i<2 || i>=(greenLapel ? 10 : 6))) continue;
     if ((isCloth || violetGi) && i>=6) continue;
     if (brownCloth && (belt ? i<16 || i>=20 : i<6 || i>=10)) continue;
     if (!isCloth && !brownCloth && skin && i>=2 && (i<10 || i>=16)) continue;
