@@ -79,13 +79,19 @@ function paletteIndex(r, g, b, rgb, x, y, points) {
   const brownCloth = orangeGi && !isCloth && !head && r >= 42 && r < 130 &&
     g < r*0.66 && g > r*0.31 && b < g*0.81 &&
     (belt || near(points[0], 14, 22)) && !near(points[4], 7, 6) && !near(points[6], 7, 6);
+  // Indigo shadows overlap the dark end of the lapel ramp. The
+  // trousers and jacket share the gi ramp in both costumes.
+  const indigo = gb > gr*1.45 && gb > gg*1.6;
+  const violetPaint = b > r*1.21 && b > g*1.35;
+  const lapels = near(points[0], 16, 23);
+  const violetGi = indigo && violetPaint && !wrist && (!lapels || b<115);
   const face = head && warmSkin;
   const skin = warmSkin && (face || wrist || near(points[3], 14, 13) ||
     near(points[5], 14, 13) || near(points[9], 15, 10) || near(points[12], 15, 10));
   if (Math.max(r,g,b) < 27) return 1;
   let best=1,distance=Infinity;
   for (let i=1;i<rgb.length;i++) {
-    if (isCloth && i>=6) continue;
+    if ((isCloth || violetGi) && i>=6) continue;
     if (brownCloth && (belt ? i<16 || i>=20 : i<6 || i>=10)) continue;
     if (!isCloth && !brownCloth && skin && i>=2 && (i<10 || i>=16)) continue;
     if (i>=10 && i<14 && !warmSkin) continue;
