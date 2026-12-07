@@ -12,7 +12,7 @@ function fighterPalette(id) {
   const shade = vm.runInContext('shade', ctx);
   const ramp = (color, tones) => tones.map(t => shade(color, t).slice(1));
   const cloth = [-0.44, -0.2, 0, 0.30];
-  return ['000000', '151217', ...ramp(look.gi.color, cloth), ...ramp(look.gi.trim, cloth),
+  return ['000000', '282128', ...ramp(look.gi.color, cloth), ...ramp(look.gi.trim, cloth),
     ...ramp(look.skin, [-0.4, -0.18, 0, 0.32]), ...ramp(look.hair.color, [0, 0.22]),
     ...ramp(look.belt.color, cloth), ...(look.wraps ? ramp(look.wraps, cloth) : [])];
 }
@@ -113,6 +113,38 @@ function paletteIndex(r, g, b, rgb, x, y, points) {
   return best;
 }
 
+// Clean at game resolution, after contact registration. Read from the original
+// grid so a correction never propagates down a cuff or around a corner.
+function cleanContour(pixels, w, h) {
+  const result = pixels.slice();
+  const at = (x, y) => x >= 0 && x < w && y >= 0 && y < h ? pixels[y*w+x] : 0;
+  for (let y=0; y<h; y++) for (let x=0; x<w; x++) {
+    const i = y*w+x;
+    if (pixels[i] !== 1) continue;
+    const sides = [at(x-1,y), at(x+1,y), at(x,y-1), at(x,y+1)];
+    if (sides.includes(0)) {
+      // A single ink burr on a straight edge has no fill or diagonal support.
+      if (sides.filter(Boolean).length === 1 && sides.includes(1) &&
+          !at(x-1,y-1) && !at(x+1,y-1) && !at(x-1,y+1) && !at(x+1,y+1)) {
+        result[i] = 0;
+      }
+      continue;
+    }
+    // Across a doubled border the run is air, ink, ink, then material.
+    // Replace only its inner pixel with the adjacent material's shadow.
+    for (const [dx, dy] of [[1,0], [-1,0], [0,1], [0,-1]]) {
+      if (at(x-dx,y-dy) !== 1 || at(x-2*dx,y-2*dy)) continue;
+      const color = at(x+dx,y+dy);
+      if (color < 2) continue;
+      const shadow = color < 14 ? color - (color-2)%4 :
+        color < 16 ? 14 : color - (color-16)%4;
+      result[i] = shadow;
+      break;
+    }
+  }
+  return result;
+}
+
 function encode(pixels) {
   const bytes=[];
   for (let i=0; i<pixels.length;) {
@@ -159,10 +191,10 @@ function pack(raw, d, rgb) {
     if (raw.data[i+3]<128) continue;
     pixels[y*d.w+x]=paletteIndex(raw.data[i],raw.data[i+1],raw.data[i+2],rgb,x+d.x,y+d.y,d.points);
   }
-  return {x:d.x,y:d.y,w:d.w,h:d.h,hip:d.points[2].map(Math.round),pixels:encode(registerContact(pixels,d))};
+  return {x:d.x,y:d.y,w:d.w,h:d.h,hip:d.points[2].map(Math.round),pixels:encode(cleanContour(registerContact(pixels,d), d.w, d.h))};
 }
 
-module.exports = { cutouts, pack, fighterPalette };
+module.exports = { cutouts, pack, fighterPalette, cleanContour };
 if (require.main !== module) return;
 const [id, dir, output] = process.argv.slice(2);
 const { id: guideId, columns, rows, drawings, clips } = JSON.parse(fs.readFileSync(path.join(dir,'manifest.json')));
