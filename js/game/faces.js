@@ -87,6 +87,11 @@ const Portraits = {
     const key = def.id + '|' + palIdx + '|' + size + '|' + expr;
     let c = this.cache.get(key);
     if (c) return c;
+    if (FighterSprites.assets[def.id]) {
+      c = FighterSprites.portrait(def, palIdx, size);
+      this.cache.set(key, c);
+      return c;
+    }
     if (def.head) { c = this.fromPainted(def, palIdx, look, size, expr); this.cache.set(key, c); return c; }
     const buf = new SpriteBuffer(size, size, 0, 0);
     const scale = (size * 0.3) / def.rig.headR;

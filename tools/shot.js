@@ -1,5 +1,5 @@
 // Drive headless Chrome via CDP: run a script of steps and capture screenshots.
-// Usage: node tools/shot.js <steps.json> <outdir>
+// Usage: node tools/shot.js <steps.json> <outdir> [url]
 // steps: [{eval: "js"}, {wait: ms}, {key: "KeyF", down?: true|false, hold?: ms}, {shot: "name"}]
 const { spawn } = require('child_process');
 const fs = require('fs');
@@ -36,7 +36,7 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
   const send = (method, params = {}) => new Promise(r => { const i = ++id; pending.set(i, r); ws.send(JSON.stringify({ id: i, method, params })); });
   await send('Runtime.enable'); await send('Page.enable'); await send('Network.enable'); await send('Network.setCacheDisabled', { cacheDisabled: true });
   await send('Emulation.setDeviceMetricsOverride', { width: 1440, height: 810, deviceScaleFactor: 1, mobile: false });
-  await send('Page.navigate', { url: 'http://localhost:8765/index.html' });
+  await send('Page.navigate', { url: process.argv[4] || 'http://localhost:8765/index.html' });
   await sleep(1500);
   const keyInfo = code => {
     const map = { Enter: ['Enter', 13], Escape: ['Escape', 27], Space: [' ', 32], ArrowUp: ['ArrowUp', 38], ArrowDown: ['ArrowDown', 40], ArrowLeft: ['ArrowLeft', 37], ArrowRight: ['ArrowRight', 39], Semicolon: [';', 186] };
@@ -45,7 +45,11 @@ const sleep = ms => new Promise(r => setTimeout(r, ms));
     return [code, 0];
   };
   for (const s of steps) {
-    if (s.eval) { const r = await send('Runtime.evaluate', { expression: s.eval, returnByValue: true }); if (s.log) logs.push('EVAL: ' + JSON.stringify(r.result.result?.value ?? r.result.exceptionDetails?.exception?.description)); }
+    if (s.eval) {
+      const r = await send('Runtime.evaluate', { expression: s.eval, returnByValue: true, awaitPromise: true });
+      if (r.error || r.result.exceptionDetails) throw Error(JSON.stringify(r.error || r.result.exceptionDetails));
+      if (s.log) logs.push('EVAL: ' + JSON.stringify(r.result.result.value));
+    }
     if (s.wait) await sleep(s.wait);
     if (s.key) {
       const [key, kc] = keyInfo(s.key);

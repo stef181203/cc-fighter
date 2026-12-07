@@ -13,7 +13,7 @@
 
 ## Overview
 
-CC Fighter is a best-of-three versus fighting game with single-player matches against a CPU opponent, a training mode, and local two-player matches on a single keyboard. Characters are drawn every frame from a skeletal rig as 1990s-arcade-style karate fighters: one continuous, outlined and shaded body in a cloth gi whose jacket hem and belt swing as they move. Animations interpolate smoothly instead of relying on sprite sheets. All sound effects and music are synthesized at runtime.
+CC Fighter is a best-of-three versus fighting game with single-player matches against a CPU opponent, a training mode, and local two-player matches on a single keyboard. Each fighter has a skeletal rig that drives movement and hit detection. All eight fighters use full-body sprite drawings for every animation, from the opening stance through the ultimate and victory. All sound effects and music are synthesized at runtime.
 
 ## Getting started
 
@@ -73,6 +73,7 @@ cc-fighter/
 ├── index.html          Entry point
 ├── assets/             Logos and static images
 ├── characters/         Character definitions (one data file per character)
+├── sprites/            Embedded fighter animation banks
 ├── faces/              Embedded portrait data
 ├── js/
 │   ├── engine/         Generic systems: rasterizer, skeleton/IK, input, audio, effects
@@ -89,11 +90,29 @@ The game uses plain JavaScript loaded through `<script>` tags. There is no build
 |---|---|
 | `node tools/test.js` | Mechanics test suite: chains, cancels, specials, throws, blocking, ultimates and input fuzzing |
 | `node tools/sim.js [matches] [cpuLevel]` | Headless CPU-vs-CPU matches with aggregated statistics |
-| `node tools/preview.js` | Render heads or poses to a PNG for visual inspection |
+| `node tools/preview.js` | Render heads, poses, headless guides, or guide/sprite pairs |
+| `node tools/sprite-sheets.js <fighter-id> <directory>` | Export pose guides and the animation timing manifest |
+| `node tools/pack-sprites.js <fighter-id> <directory> <out.js>` | Register, palette-map and pack full-figure animation sheets |
+| `node tools/sprite-review.js <fighter-id> <directory>` | Export a gallery of all animated clips and guide comparisons |
 | `node tools/shot.js` | Drive headless Chrome and capture screenshots |
 | `node tools/add_face.js <photo> <id>` | Embed a portrait photo into `faces/faces.js` |
 
 Characters are pure data files; adding one requires no engine changes. See [`docs/ADDING_A_CHARACTER.md`](docs/ADDING_A_CHARACTER.md).
+
+### Fighter sprites
+
+Each fighter has a full-body sprite bank in `sprites/`. A clip maps game ticks to drawings. The rig still supplies the hitboxes and the hip pivot for movement, throws and spins. Both costumes share the drawings. The game writes them into the fighter’s pixel buffer, which also supplies flashes and afterimages. The VS screen decodes both selected costumes before the match. Photo portraits use the fighter’s original image.
+
+To draw or revise a fighter, export his poses, paint the sheets, pack the bank and open the review gallery. Substitute the fighter’s ID for `mila`.
+
+```sh
+node tools/sprite-sheets.js mila out/mila/full 4 3
+# Save a model sheet and paint each guide-N.png as art-N.png.
+node tools/pack-sprites.js mila out/mila/full sprites/mila.js
+node tools/sprite-review.js mila out/mila/review
+```
+
+Register the bank in `index.html` before running the gallery exporter. Open `out/mila/review/index.html` to play every clip, step through individual ticks and compare the drawings with their guides. The embedded bank works directly from disk. Keep the guides, source paintings and review captures under `out/`.
 
 ## Contributing
 

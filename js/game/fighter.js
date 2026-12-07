@@ -669,7 +669,7 @@ class Fighter {
     const buf = this.buf;
     buf.clear();
     buf.override = this.flash > 0 ? FLASH_RAMP : this.shadowed ? SHADOW_RAMP : null;
-    Body.draw(buf, this.J, this.look, this.P, this);
+    if (!FighterSprites.draw(this)) Body.draw(buf, this.J, this.look, this.P, this);
     buf.override = null;
     buf.commit();
   }

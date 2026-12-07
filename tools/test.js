@@ -210,6 +210,41 @@ const code = `
     }
   }
   check('fuzz: no state stuck > 240 frames', worst < 240, worst + ' ' + worstState);
+  // The trial used to switch Sheva back to the rig halfway through a combo.
+  // Exercise the same rendering entry point as a match, including loop wrap.
+  for (const [id, bank] of Object.entries(FighterSprites.assets)) {
+    const fighter = setup(id, 'sheva').p1;
+    const jobs = [];
+    FighterSprites.queuePreload(fighter, jobs);
+    jobs.forEach(decode => decode());
+    const decodeBase64 = atob;
+    let coldDecodes = 0;
+    atob = data => { coldDecodes++; return decodeBase64(data); };
+    const drawBody = Body.draw;
+    let rigCalls = 0;
+    Body.draw = function (...args) { rigCalls++; return drawBody.apply(this, args); };
+    try {
+      for (const [name, anim] of Object.entries(fighter.anims)) {
+        if (!anim.keys && !anim.fn) continue;
+        const clip = bank.clips[name];
+        let complete = !!clip && clip.frames.length === (clip.period || anim.len) + 1;
+        fighter.setAnim(name, 0);
+        rigCalls = 0;
+        for (let tick = 0; complete && tick <= clip.frames.length; tick++) {
+          fighter.af = tick;
+          fighter.computePose();
+          fighter.renderSprite();
+          complete = rigCalls === 0 && fighter.buf.data.some(c => c !== 0);
+        }
+        check(fighter.def.name + ' drawn animation ' + name, complete, name);
+      }
+      check(fighter.def.name + ' no first-use decoding after preload', coldDecodes === 0, coldDecodes);
+    } finally {
+      atob = decodeBase64;
+      Body.draw = drawBody;
+    }
+  }
+
   return results.join('\\n');
 })(${JSON.stringify(process.env.UNLOCK_PW || '')})`;
 const out = vm.runInContext(code, ctx);

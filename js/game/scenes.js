@@ -350,20 +350,26 @@ class VsScene {
     this.a = makePreview(cfg.p1, 0, 0); this.b = makePreview(cfg.p2, cfg.p2Pal, 1);
     this.a.setAnim('ultPose', 0); this.b.setAnim('ultPose', 0);
     Sfx.sting('round');
-    // pre-render the fighters' heads (all expressions) so the fight never hitches
+    // Prepare the selected artwork before admitting either fighter to the match.
     this.jobs = [];
     for (const [id, pal] of [[cfg.p1, 0], [cfg.p2, cfg.p2Pal]]) {
       const def = CHARS[id];
-      for (const e of ['neutral', 'angry', 'pain', 'ko', 'happy']) this.jobs.push(() => HeadArt.get(def, pal, def.looks[pal], e, 0));
+      const fighter = id === cfg.p1 && pal === 0 ? this.a : this.b;
+      if (FighterSprites.assets[id]) FighterSprites.queuePreload(fighter, this.jobs);
+      else for (const e of ['neutral', 'angry', 'pain', 'ko', 'happy']) this.jobs.push(() => HeadArt.get(def, pal, def.looks[pal], e, 0));
       for (const e of ['neutral', 'pain']) this.jobs.push(() => Portraits.get(def, pal, 26, e));
     }
   }
   update() {
     this.t++;
-    if (this.jobs.length && this.t > 2) this.jobs.shift()();
+    if (this.t > 2) {
+      const deadline = performance.now() + 3;
+      while (this.jobs.length && performance.now() < deadline) this.jobs.shift()();
+    }
     tickPreview(this.a); tickPreview(this.b);
     if (this.t === 30) Sfx.hit(2);
-    if (this.t > 110 || (this.t > 30 && MenuInput.state.all.confirm)) Game.setScene(new FightScene(this.cfg));
+    if (this.t > 30 && MenuInput.state.all.confirm) this.readyRequested = true;
+    if (!this.jobs.length && (this.t > 110 || this.readyRequested)) Game.setScene(new FightScene(this.cfg));
   }
   render(ctx) {
     ctx.fillStyle = THEME.bg0; ctx.fillRect(0, 0, W, H);

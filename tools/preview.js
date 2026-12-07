@@ -40,6 +40,20 @@ function compose(cells, cols, scale, bg = [74, 92, 84]) {
   return { W, H, out };
 }
 
+function guideWindow(b) {
+  // Fixed 144x120 window in rig space. The ground origin is (72, 108).
+  const w = 144, h = 120, data = new Uint32Array(w * h);
+  for (let y = 0; y < h; y++) {
+    const row = (b.oy - 108 + y) * b.w + b.ox - 72;
+    data.set(b.data.subarray(row, row + w), y * w);
+    if (y === 108) for (let x = 0; x < w; x++) data[y*w+x] ||= 0xffa59c83;
+  }
+  return { w, h, data };
+}
+
+module.exports = { compose, writePNG };
+if (require.main !== module) return;
+
 const [mode, file] = process.argv.slice(2);
 let cells = [], cols = 6, scale = 6;
 if (mode === 'heads') {
@@ -61,6 +75,40 @@ if (mode === 'heads') {
     return out;
   })()`, ctx);
   cells = res; cols = 5;
+} else if (['guides','pairs','frames'].includes(mode)) {
+  const path = require('path');
+  const id = process.argv[4];
+  const list = process.argv[5].split(',');
+  scale = Number(process.argv[6] || 6);
+  if (mode !== 'pairs') fs.mkdirSync(file, { recursive: true });
+  const fighter = vm.runInContext('makePreview(' + JSON.stringify(id) + ', 0, 0)', ctx);
+  const body = vm.runInContext('Body', ctx);
+  for (const item of list) {
+    const [name, tick] = item.split(':');
+    if (!fighter.anims[name] || !/^\d+$/.test(tick)) throw Error('Invalid pose ' + item);
+    fighter.setAnim(name, 0);
+    fighter.af = Number(tick);
+    fighter.computePose();
+    fighter.updateChains(true);
+    for (let i = 0; i < 40; i++) fighter.updateChains();
+    if (name === 'hitHigh' || name === 'knockdown') fighter.state = 'hitstun';
+    else if (name in fighter.def.moves) fighter.state = 'attack';
+    else fighter.state = 'neutral';
+    const b = fighter.buf;
+    b.clear();
+    body.draw(b, fighter.J, fighter.look, fighter.P, fighter, { headless: true });
+    const rig = guideWindow(b);
+    if (mode === 'pairs') {
+      fighter.renderSprite();
+      cells.push(rig, guideWindow(b));
+      continue;
+    }
+    if (mode === 'frames') fighter.renderSprite();
+    const guide = compose([mode === 'frames' ? guideWindow(b) : rig], 1, scale);
+    writePNG(path.join(file, name + '-' + tick + '.png'), guide.W, guide.H, guide.out);
+  }
+  if (mode !== 'pairs') return;
+  cols = 2;
 } else if (mode === 'poses') {
   const id = process.argv[4], list = process.argv[5].split(',');
   scale = +(process.argv[6] || 3);

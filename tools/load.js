@@ -12,7 +12,7 @@ function fakeCtx(w, h) {
 }
 const document = { createElement: () => { const c = { width: 1, height: 1, style: {} }; c.getContext = () => fakeCtx(c.width, c.height); return c; }, getElementById: () => null };
 const ctx = vm.createContext({
-  console, Math, JSON, Object, Array, Set, Map, Proxy, Uint32Array, Uint8ClampedArray, Number, String, parseInt, isNaN,
+  atob, console, Math, JSON, Object, Array, Set, Map, Proxy, Uint32Array, Uint8ClampedArray, Number, String, parseInt, isNaN,
   document, window: { __NO_BOOT__: true, addEventListener: noop }, navigator: {}, localStorage: { getItem: () => null, setItem: noop },
   performance: { now: () => Date.now() }, setInterval: () => 0, clearInterval: noop,
 });
