@@ -61,16 +61,19 @@ const Logo = {
     return (this.cv = cv);
   },
 };
-function drawLogo(ctx, y, t) {
-  const bob = Math.round(Math.sin(t * 0.04) * 1.5);
+function drawGameTitle(ctx, y, t) {
+  const top = y + Math.round(Math.sin(t * 0.04) * 1.5);
+  Font.draw(ctx, 'CC Fighter', W / 2, top, { color: GRAD.title, scale: 6, align: 'center', outline: INK(), outlineW: 3 });
+
   const logo = Logo.get();
-  if (logo) ctx.drawImage(logo, Math.round(W / 2 - logo.width / 2), y - 14 + bob);
-  else Font.draw(ctx, 'CC', W / 2, y + bob, { color: GRAD.title, scale: 5, align: 'center', outline: INK(), outlineW: 3 });
-  Font.draw(ctx, 'FIGHTER', W / 2, y + 40 + bob, { color: GRAD.title, scale: 6, align: 'center', outline: INK(), outlineW: 3 });
-  const w = Font.width('CLASH OF CHAMPIONS', 1);
-  ctx.fillStyle = THEME.line;
-  ctx.fillRect(W / 2 - w / 2 - 34, y + 95, 26, 1); ctx.fillRect(W / 2 + w / 2 + 8, y + 95, 26, 1);
-  Font.draw(ctx, 'CLASH OF CHAMPIONS', W / 2, y + 92, { color: THEME.blue, align: 'center', outline: INK() });
+  if (!logo) return;
+  // At half size, the two-pixel source outline becomes one game pixel.
+  const label = 'POWERED BY', size = logo.width / 2, gap = 4;
+  const width = Font.width(label);
+  const left = Math.round((W - width - gap - size) / 2);
+  const creditY = top + 51;
+  Font.draw(ctx, label, left, creditY + Math.floor((size - 7) / 2), { color: THEME.mist, outline: INK() });
+  ctx.drawImage(logo, left + width + gap, creditY, size, size);
 }
 function menuList(ctx, items, sel, x, y, t, opts = {}) {
   items.forEach((label, i) => {
@@ -117,9 +120,9 @@ class TitleScene {
     ctx.fillStyle = 'rgba(3,14,9,0.55)';
     ctx.fillRect(0, 0, W, 26); ctx.fillRect(0, H - 26, W, 26);
     drawFrame(ctx, this.t);
-    drawLogo(ctx, 44, this.t);
+    drawGameTitle(ctx, 56, this.t);
     if (this.t % 70 < 48) Font.draw(ctx, 'PRESS ENTER', W / 2, 186, { color: THEME.white, align: 'center', outline: INK(), scale: 2 });
-    Font.draw(ctx, 'BEST OF 3  -  VS CPU  -  2 PLAYERS  -  TRAINING', W / 2, 246, { color: THEME.dim, align: 'center', outline: INK() });
+    Font.draw(ctx, 'BEST OF 3  -  VS CPU  -  2 PLAYERS  -  TRAINING', W / 2, 225, { color: THEME.dim, align: 'center', outline: INK() });
   }
 }
 
@@ -148,9 +151,9 @@ class MainMenu {
   render(ctx) {
     drawDemo(ctx, 0.72);
     drawFrame(ctx, this.t);
-    drawLogo(ctx, 22, this.t + 100);
+    drawGameTitle(ctx, 42, this.t + 100);
     menuList(ctx, this.items, this.sel, W / 2, 150, this.t);
-    Font.draw(ctx, 'ARROWS/WASD: MOVE   ENTER: SELECT   ESC: BACK   M: MUTE', W / 2, 250, { color: THEME.dim, align: 'center', outline: INK() });
+    Font.draw(ctx, 'ARROWS/WASD: MOVE   ENTER: SELECT   ESC: BACK   M: MUTE', 16, 250, { color: THEME.dim, outline: INK() });
   }
 }
 
