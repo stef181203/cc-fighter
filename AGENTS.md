@@ -50,6 +50,10 @@ If unsure which prefix fits, pick the one that describes the main purpose, or as
 
 ## 3. Commits
 
+- **Ask before committing and pushing.** When the work is done and verified (rule 4), stop and ask the user for
+  permission to commit and push, so they can review the changes first. Give them a short summary: the branch, the
+  files changed, what changed and how it was verified. Do not commit, push or open a pull request until the user
+  says yes. Approval covers only the changes it was given for: ask again for any later changes.
 - Commit messages use the same type prefix: `<type>: <short summary in imperative mood>`.
   Example: `fix: let throws be broken during the first frame`.
 - Keep the summary line under 72 characters. Add a body if the *why* is not obvious.
@@ -68,7 +72,7 @@ Before opening a pull request, the agent **MUST**:
 
 ## 5. Pull requests
 
-- Push the branch and open a pull request into `main` with `gh pr create`.
+- Once the user has approved the commit and push (rule 3), push the branch and open a pull request into `main` with `gh pr create`.
 - The PR title follows the commit format: `<type>: <short summary>`.
 - The PR description states **what** changed, **why**, and **how it was verified** (which commands were run and their result).
 - **NEVER** merge the pull request yourself. The user reviews and merges.

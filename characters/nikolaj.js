@@ -13,7 +13,7 @@ defineCharacter({
   title: 'THE CYCLONE',
   team: { name: 'GREEN', color: '#3fbf4a' },
   blurb: ['HEAVY HANDS,', 'GOOD REACH.', 'A SPINNING WHIRLWIND.'],
-  stats: { power: 4, speed: 2, range: 4 },
+  stats: { power: 4, speed: 3, range: 3 },
   aura: '#6fe07a',
   stage: 'bamboo',
   photo: { id: 'nikolaj', crop: [36, 22, 186, 186] },
