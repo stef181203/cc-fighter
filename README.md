@@ -62,6 +62,8 @@ In two-player character select, each player confirms with their Light key and go
 | Throws | Light + Heavy at close range. Press the same input when grabbed to break the throw. |
 | Ultimate | Press Ultimate when the ULTRA meter is full. |
 
+Boshko’s neutral Special, **Sun Disc**, fires straight ahead from chest height.
+
 ## Audio
 
 All audio is synthesized in real time with the Web Audio API: layered hit sounds, a distinct sound family per element, a menu theme and a battle theme for each stage, routed through a shared reverb. Volume levels are adjustable under **Options**.
